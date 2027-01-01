@@ -57,7 +57,7 @@ wear('headwear', 'hat-firststeps', 'First Steps Cap', 0, 'cap', '#f2c14e', '#2c4
 
 const furn = (id: string, name: string, price: number, asset: string, w: number, d: number, h: number, layer: FurnitureMeta['layer'] = 'solid', kind: FurnitureMeta['kind'] = 'model', group = 'furniture', color?: string, minLevel = 1) =>
   add('home', id, name, price, asset, { w, d, h, layer, kind, group, color }, minLevel, group === 'furniture' ? 'Nestwell Living' : group === 'lighting' ? 'Nestwell Light' : 'Nestwell Detail');
-furn('sofa-linen', 'Linen Sofa', 320, 'sofa_02', 1.85, 0.9, 0.75);
+furn('sofa-linen', 'Leather Sofa', 320, 'sofa_02', 1.85, 0.9, 0.75);
 furn('sofa-classic', 'Classic Two-Seater', 260, 'Sofa_01', 1.6, 0.75, 0.8);
 furn('sofa-chester', 'Button-back Sofa', 640, 'sofa_03', 2.75, 0.95, 1.12, 'solid', 'model', 'furniture', undefined, 4);
 furn('armchair-classic', 'Classic Armchair', 190, 'ArmChair_01', 0.9, 0.85, 1.06);

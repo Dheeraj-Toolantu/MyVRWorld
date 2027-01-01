@@ -1,0 +1,42 @@
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { Player, world, type World } from '../tests/helpers.ts';
+
+type Any = any; // eslint-disable-line
+const require = createRequire(import.meta.url);
+export const SHOTS = path.resolve(process.env.E2E_SHOTS ?? '.data/e2e');
+export interface Story { page: Page; ctx: BrowserContext; w: World; errors: string[]; step(name: string, ok: unknown, detail?: unknown): void; shot(name: string): Promise<void>; results: { name: string; ok: boolean; detail?: unknown }[] }
+
+export async function open(): Promise<{ w: World; browser: Browser }> {
+  process.env.RATE_SCALE ??= '20'; fs.mkdirSync(SHOTS, { recursive: true });
+  const w = await world(), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  return { w, browser };
+}
+export async function story(name: string, w: World, browser: Browser, run: (s: Story) => Promise<void>, o: { quality?: string; vr?: boolean; size?: [number, number] } = {}): Promise<Story> {
+  const [width, height] = o.size ?? [960, 600], ctx = await browser.newContext({ viewport: { width, height } }), page = await ctx.newPage(), errors: string[] = [], results: Story['results'] = [];
+  page.setDefaultTimeout(20000); page.on('pageerror', (e) => errors.push(`${e.message} ${e.stack?.split('\n')[1] ?? ''}`)); page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) errors.push(m.text()); });
+  await ctx.addInitScript(([q]) => { localStorage.setItem('vv.debug', '1'); (window as Any).__name = (f: unknown) => f; if (!localStorage.getItem('vv.settings')) localStorage.setItem('vv.settings', JSON.stringify({ quality: q })); }, [o.quality ?? 'low']);
+  if (o.vr) { await ctx.addInitScript({ path: require.resolve('iwer/build/iwer.min.js') }); await ctx.addInitScript(() => { const I = (window as Any).IWER, d = new I.XRDevice(I.metaQuest3); d.installRuntime({ forceInstall: true }); (window as Any).xr = d; }); }
+  const s: Story = { page, ctx, w, errors, results, step: (n, ok, detail) => { results.push({ name: n, ok: !!ok, detail }); console.log(`${ok ? '  ok ' : 'FAIL '} ${name}: ${n}${!ok && detail !== undefined ? `  ${JSON.stringify(detail)}` : ''}`); }, shot: async (n) => { await page.evaluate(() => { (window as Any).vv?.slow?.(false); }); await page.waitForTimeout(150); await page.screenshot({ path: path.join(SHOTS, `${name}-${n}.png`) }); await page.evaluate(() => { (window as Any).vv?.slow?.(true); }); } };
+  const t = Date.now();
+  try { await run(s); } catch (e) { s.step('ran to the end', false, (e as Error).message.split('\n').slice(0, 4).join(' | ')); await s.shot('failed').catch(() => {}); }
+  s.step('no page errors', !errors.length, errors.slice(0, 4)); console.log(`      ${name} took ${((Date.now() - t) / 1000).toFixed(0)} s`); await ctx.close(); return s;
+}
+/** Signs in a prepared account the way a returning player would: from the saved session. */
+export async function signedIn(s: Story, o: { level?: number; vc?: number; done?: boolean } = {}): Promise<Player> {
+  const p = await Player.create(s.w, o); await s.w.db.exec('UPDATE avatars SET created=true WHERE user_id=$1', [p.id]);
+  await s.ctx.addInitScript(([t]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('vv.session', t); } }, [p.refreshToken]); await s.page.goto(s.w.url); await ready(s); await until(s, 'game.zone && store.missions && store.properties', 20000); return p;
+}
+export const ready = async (s: Story) => { await s.page.waitForSelector('#boot', { state: 'detached', timeout: 60000 }); await s.page.waitForFunction(() => (window as Any).vv?.game.zone || (window as Any).vv?.ui.isOpen, null, { timeout: 20000 }); await s.page.evaluate(() => { const v = (window as Any).vv, r = v.stage.renderer; const set = r.setPixelRatio.bind(r); let on = true; r.setPixelRatio = () => { if (!r.xr.isPresenting) set(on ? 0.25 : 1); }; v.slow = (q: boolean) => { on = q; r.setPixelRatio(); }; v.slow(true); }); await s.page.waitForTimeout(300); };
+export const g = <T>(s: Story, f: string): Promise<T> => s.page.evaluate(`(()=>{const {game,ui,store,stage}=window.vv;return (${f})})()`) as Promise<T>;
+/** Polls from outside the page: the game's content policy rightly refuses eval inside it. */
+export async function until(s: Story, f: string, ms = 15000): Promise<boolean> { for (const end = Date.now() + ms; ;) { if (await g(s, `!!(${f})`).catch(() => false)) return true; if (Date.now() > end) return false; await s.page.waitForTimeout(80); } }
+/** Server-side shortcut for crossing the city; the walk itself is covered by the movement story. */
+export async function put(s: Story, p: Player, x: number, z: number, yaw = 0, y = 0): Promise<void> { const c = s.w.ctx.hub.clients.get(p.id)!; c.pose = [x, y, z, yaw]; c.near.clear(); c.budget = 20; s.w.ctx.hub.send(p.id, { t: 'fix', pose: [x, y, z, yaw], reason: 'test' }); await s.page.waitForTimeout(600); }
+/** Holds the walk key while steering straight for a point. */
+export async function walkTo(s: Story, x: number, z: number, near = 1, ms = 15000): Promise<boolean> {
+  await s.page.evaluate(([X, Z]) => { const g = (window as Any).vv.game; (window as Any).steer = setInterval(() => { g.camYaw = Math.atan2(-(X - g.pos.x), -(Z - g.pos.z)); }, 50); }, [x, z]); await s.page.keyboard.down('ShiftLeft'); await s.page.keyboard.down('KeyW');
+  const ok = await until(s, `Math.hypot(game.pos.x-(${x}),game.pos.z-(${z}))<${near}`, ms); await s.page.keyboard.up('KeyW'); await s.page.keyboard.up('ShiftLeft'); await s.page.evaluate(() => clearInterval((window as Any).steer)); return ok;
+}
