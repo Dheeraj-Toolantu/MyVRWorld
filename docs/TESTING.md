@@ -47,7 +47,7 @@ The server was killed without warning after 15 players had been active. A databa
 - Frame rate on real graphics hardware. Software rendering says nothing useful about it.
 - Anything on a physical headset. VR playtests use an emulated Quest 3.
 - Behaviour over hours, or over a slow or lossy network.
-- The container setup and the CI workflow, which have not run yet.
+- The container setup, which has not run yet.
 - Firefox and Safari.
 
 Playtests move the player across the city with a server-side shortcut. Walking, driving a full lap, riding a cab and teleporting are done through the real controls.
