@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { Player, world, type World } from '../tests/helpers.ts';
+import { fakeMap } from '../tests/maps.ts';
 
 type Any = any; // eslint-disable-line
 const require = createRequire(import.meta.url);
@@ -13,7 +14,7 @@ export interface Story { page: Page; ctx: BrowserContext; w: World; errors: stri
 
 export async function open(): Promise<{ w: World; browser: Browser }> {
   process.env.RATE_SCALE ??= '20'; fs.mkdirSync(SHOTS, { recursive: true });
-  const w = await world(), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  await fakeMap(); const w = await world(), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
   return { w, browser };
 }
 export async function story(name: string, w: World, browser: Browser, run: (s: Story) => Promise<void>, o: { quality?: string; vr?: boolean; size?: [number, number] } = {}): Promise<Story> {
@@ -40,7 +41,7 @@ export async function settle(s: Story, ms = 500): Promise<void> {
   const frames = () => s.page.evaluate(() => (window as Any).vv?.frames as number | undefined).catch(() => undefined), from = await frames(); await s.page.waitForTimeout(ms); if (from === undefined) return;
   for (const end = Date.now() + 15000 * PATIENCE; Date.now() < end;) { const n = await frames(); if (n === undefined || n < from || n >= from + 3) return; await s.page.waitForTimeout(50); }
 }
-export const g = <T>(s: Story, f: string): Promise<T> => s.page.evaluate(`(()=>{const {game,ui,store,stage}=window.vv;return (${f})})()`) as Promise<T>;
+export const g = <T>(s: Story, f: string): Promise<T> => s.page.evaluate(`(()=>{const {game,ui,store,stage,api}=window.vv;return (${f})})()`) as Promise<T>;
 /** Polls from outside the page: the game's content policy rightly refuses eval inside it. */
 export async function until(s: Story, f: string, ms = 15000): Promise<boolean> { for (const end = Date.now() + ms * PATIENCE; ;) { if (await g(s, `!!(${f})`).catch(() => false)) return true; if (Date.now() > end) return false; await s.page.waitForTimeout(80); } }
 /** Server-side shortcut for crossing the city; the walk itself is covered by the movement story. */

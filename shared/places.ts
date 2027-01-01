@@ -1,0 +1,13 @@
+/** Well-known places offered first in the Real World screen. Coordinates point at the sight itself. */
+export interface Place { id: string; name: string; where: string; lat: number; lon: number; /** how the sight itself is finished: without this it would get ordinary windows and shopfronts */ finish?: { kind: 'plain' | 'iron'; color: string; radius: number; domes?: boolean } }
+const P = (id: string, name: string, where: string, lat: number, lon: number, color?: string, radius = 45, more: { kind?: 'iron'; domes?: boolean } = {}): Place => ({ id, name, where, lat, lon, ...(color ? { finish: { kind: more.kind ?? 'plain', color, radius, domes: more.domes } } : {}) });
+export const PLACES: Place[] = [
+  P('india-gate', 'India Gate', 'New Delhi, India', 28.6129, 77.2295, '#e3c79c', 30), P('gateway', 'Gateway of India', 'Mumbai, India', 18.922, 72.8347, '#d9b678', 32), P('taj', 'Taj Mahal', 'Agra, India', 27.1751, 78.0421, '#f6f2ea', 95, { domes: true }), P('charminar', 'Charminar', 'Hyderabad, India', 17.3616, 78.4747, '#e6d5b0', 32),
+  P('mg-road', 'MG Road', 'Bengaluru, India', 12.9755, 77.6068), P('victoria', 'Victoria Memorial', 'Kolkata, India', 22.5448, 88.3426, '#f4f0e8', 75), P('hawa', 'Hawa Mahal', 'Jaipur, India', 26.9239, 75.8267, '#d98c74', 60), P('marina', 'Marina Beach', 'Chennai, India', 13.05, 80.2824),
+  P('times-square', 'Times Square', 'New York, United States', 40.758, -73.9855), P('golden-gate', 'Golden Gate Bridge', 'San Francisco, United States', 37.8078, -122.475), P('big-ben', 'Big Ben', 'London, United Kingdom', 51.5007, -0.1246, '#d8bd85', 130), P('eiffel', 'Eiffel Tower', 'Paris, France', 48.85827, 2.2945, '#8a6a4f', 75, { kind: 'iron' }),
+  P('colosseum', 'Colosseum', 'Rome, Italy', 41.8902, 12.4922, '#dcc39a', 110), P('sagrada', 'Sagrada Familia', 'Barcelona, Spain', 41.4036, 2.1744, '#d3b88e', 75), P('brandenburg', 'Brandenburg Gate', 'Berlin, Germany', 52.5163, 13.3777, '#e0cfa8', 35), P('burj', 'Burj Khalifa', 'Dubai, United Arab Emirates', 25.1972, 55.2744),
+  P('marina-bay', 'Marina Bay', 'Singapore', 1.2834, 103.8607), P('shibuya', 'Shibuya Crossing', 'Tokyo, Japan', 35.6595, 139.7005), P('opera', 'Sydney Opera House', 'Sydney, Australia', -33.8568, 151.2153, '#f5f1e6', 80), P('giza', 'Pyramids of Giza', 'Cairo, Egypt', 29.97603, 31.13078),
+  P('rio', 'Copacabana', 'Rio de Janeiro, Brazil', -22.9711, -43.1823), P('cape-town', 'Waterfront', 'Cape Town, South Africa', -33.9036, 18.4205),
+];
+/** Map data has the pyramids as flat-topped blocks, so their well-known positions and sizes replace those: centre, side and height in metres. */
+export const PYRAMIDS = [[29.97915, 31.13422, 230, 139], [29.97603, 31.13078, 215, 136], [29.97253, 31.1283, 103, 61]] as const;

@@ -26,7 +26,7 @@ export interface Ride { id: string; info: VehicleInfo; car: Car; track: Track; s
 
 /** Everyone and everything the server says is nearby. */
 export class Others {
-  group = new THREE.Group(); people = new Map<string, Person>(); rides = new Map<string, Ride>(); private lost = new Map<string, PlayerInfo>();
+  /** height of the road surface */ road = -0.12; group = new THREE.Group(); people = new Map<string, Person>(); rides = new Map<string, Ride>(); private lost = new Map<string, PlayerInfo>();
   clear(): void { for (const id of [...this.people.keys(), ...this.rides.keys()]) this.drop(id); }
   private drop(id: string): void { const p = this.people.get(id); if (p) { p.avatar.dispose(); p.tag.userData.dispose(); this.people.delete(id); } const r = this.rides.get(id); if (r) { r.car.dispose(); this.rides.delete(id); } }
   snap(now: number, players: PlayerState[], vehicles: VehicleState[], gone: string[]): void {
@@ -50,7 +50,7 @@ export class Others {
     for (const r of this.rides.values()) {
       if (r.id === mine && r.driver) continue; // driven locally
       const q = r.track.at(t), steer = THREE.MathUtils.clamp(-Math.atan2(Math.sin(q[3] - r.yaw), Math.cos(q[3] - r.yaw)) / Math.max(dt, 0.01) * 0.6, -1, 1);
-      r.x = q[0]; r.z = q[2]; r.yaw = q[3]; r.car.group.position.set(q[0], -0.12, q[2]); r.car.group.rotation.y = q[3]; r.car.update(dt, r.speed, steer, r.speed < 0.3);
+      r.x = q[0]; r.z = q[2]; r.yaw = q[3]; r.car.group.position.set(q[0], this.road, q[2]); r.car.group.rotation.y = q[3]; r.car.update(dt, r.speed, steer, r.speed < 0.3);
     }
     for (const p of this.people.values()) {
       const g = p.avatar.group, ride = p.veh ? this.rides.get(p.veh) : undefined;

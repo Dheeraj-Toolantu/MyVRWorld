@@ -18,6 +18,10 @@ Measured against the VirtualVerse requirements document, version 1.0.
 
 The project is not declared alpha-ready. [RELEASE.md](RELEASE.md) lists what blocks that.
 
+## Added on request
+
+Real World: a second place to play beside Beacon City. Players choose any spot on Earth and walk or drive through its real streets together. It is not in the document.
+
 ## Deviations
 
 | Document | Built | Reason |

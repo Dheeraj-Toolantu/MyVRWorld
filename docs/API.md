@@ -199,3 +199,13 @@ Base address `/api/v1`, JSON in and out. Input is validated in `server/`, and th
 ## Realtime
 
 Connect to `/ws` and send `{"t":"auth","token":"<accessToken>"}` first. Message types are defined in [`shared/protocol.ts`](../shared/protocol.ts). The client sends movement and requests such as `enter`, `chat` and `emote`. The server answers with `snap` (nearby players and vehicles, 10 times a second), `fix` (a corrected position), `zone`, `refresh` (data to reload) and others. A connection may send at most 60 messages a second.
+
+## world
+
+| Method | Path |
+|---|---|
+| `GET` | `/world` |
+| `GET` | `/world/search?q=` |
+| `GET` | `/world/tiles/:z/:x/:y` |
+
+Travel uses the realtime message `{ t: 'world', lat, lon, view }`.

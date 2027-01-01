@@ -5,6 +5,7 @@ import { keyLabel, settings } from '../core/settings.ts';
 import { onStore, store } from '../core/store.ts';
 import { game } from '../play/api.ts';
 import { el, icon, iconBtn } from './dom.ts';
+import { drawPeople, drawWorld, viewHere } from './worldmap.ts';
 import { drawMap, route } from './map.ts';
 import { ui } from './ui.ts';
 import { vc } from './widgets.ts';
@@ -14,10 +15,14 @@ export const hud = { prompt: '', promptKey: '', speed: null as number | null, po
 export function say(text: string, ms = 2600): void { hud.caption = text; hud.captionUntil = Date.now() + ms; }
 captionsTo((t) => say(t));
 
+/** Street and neighbourhood, looked up again after a few steps. */
+let named = { x: 1e9, z: 0, zone: '', text: '' };
+function realName(): string { const g = game.geo, p = game.cityPose(); if (!g) return 'Travelling…'; if (named.zone !== game.zone || Math.hypot(p.x - named.x, p.z - named.z) > 6) named = { x: p.x, z: p.z, zone: game.zone, text: [g.streetName(p.x, p.z, 45), g.district(p.x, p.z)].filter(Boolean).join(', ') || 'Real World' }; return named.text; }
 export function placeName(): string {
   if (game.zone.startsWith('in:')) return INTERIORS[game.zone.slice(3)]?.name ?? '';
   if (game.zone.startsWith('home:')) return store.properties?.find((p) => p.id === game.zone.slice(5))?.name ?? 'Home';
   if (game.zone.startsWith('race:')) return 'Ridgeline Circuit';
+  if (game.zone.startsWith('world:')) return realName();
   const p = game.cityPose(); return districtAt(p.x, p.z)?.name ?? 'Beacon City';
 }
 const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -36,12 +41,12 @@ export function mission(): { name: string; step: string; done: boolean } | null 
   return l.some((q: { status: string }) => q.status === 'available') ? { name: 'Choose a mission', step: 'New missions are available', done: false } : null;
 }
 /** Direction to the waypoint in radians relative to where the player looks, and the distance. */
-export function bearing(): { angle: number; metres: number; name: string } | null { const w = game.waypoint; if (!w) return null; const p = game.cityPose(), a = Math.atan2(-(w.x - p.x), -(w.z - p.z)) - p.yaw; return { angle: Math.atan2(Math.sin(a), Math.cos(a)), metres: route()?.metres ?? 0, name: w.name }; }
+export function bearing(): { angle: number; metres: number; name: string } | null { const real = game.zone.startsWith('world:'), w = real ? game.pin : game.waypoint; if (!w) return null; const p = game.cityPose(), a = Math.atan2(-(w.x - p.x), -(w.z - p.z)) - p.yaw; return { angle: Math.atan2(Math.sin(a), Math.cos(a)), metres: real ? Math.hypot(w.x - p.x, w.z - p.z) : route()?.metres ?? 0, name: w.name }; }
 
 export function mountHud(root: HTMLElement): { update(): void } {
   const top = el('button', 'hud-me'), miss = el('button', 'hud-mission'), act = el('div', 'hud-act'), mapBox = el('div', 'hud-map'), map = el('canvas'), where = el('div', 'hud-where'), prompt = el('div', 'hud-prompt'), cap = el('div', 'hud-cap'), dialog = el('div', 'hud-dialog'), toasts = el('div', 'hud-toasts'), chat = el('div', 'hud-chat'), log = el('div', 'hud-log'), input = el('input'), speed = el('div', 'hud-speed'), power = el('div', 'hud-power', el('i'), el('b')), net = el('div', 'hud-net', 'Reconnecting to the city…'), count = el('div', 'hud-count');
   top.type = miss.type = 'button'; top.onclick = () => ui.root('profile'); miss.onclick = () => ui.root('missions'); toasts.setAttribute('aria-live', 'polite'); cap.setAttribute('aria-live', 'polite');
-  map.width = map.height = 400; map.setAttribute('role', 'img'); map.setAttribute('aria-label', 'Mini map'); const mapBtn = el('button', 'mapbtn', map); mapBtn.type = 'button'; mapBtn.setAttribute('aria-label', 'Open city map'); mapBtn.onclick = () => ui.root('map'); mapBox.append(mapBtn, where);
+  map.width = map.height = 400; map.setAttribute('role', 'img'); map.setAttribute('aria-label', 'Mini map'); const mapBtn = el('button', 'mapbtn', map); mapBtn.type = 'button'; mapBtn.setAttribute('aria-label', 'Open city map'); mapBtn.onclick = () => ui.root('map'); const credit = el('div', 'hud-credit', '© OpenStreetMap'); credit.hidden = true; mapBox.append(mapBtn, credit, where);
   const bar = el('nav', 'hud-bar', iconBtn('bag', 'Phone', () => ui.root('phone')), iconBtn('chat', 'Chat', () => openChat()), iconBtn('smile', 'Emotes', () => ui.root('emotes')), iconBtn('gear', 'Menu', () => ui.only('pause'))), vr = el('button', 'hud-vr', icon('headset'), 'Enter VR'); vr.type = 'button'; vr.onclick = () => void game.enterVr(); bar.prepend(vr);
   input.maxLength = 240; input.placeholder = 'Say something to people nearby'; input.setAttribute('aria-label', 'Chat message'); input.hidden = true; chat.append(log, input);
   const openChat = () => { if (!store.me?.privacy.publicChat) { ui.state('soct', 'friends').set('chat', false); ui.root('social'); return; } input.hidden = false; document.exitPointerLock?.(); input.focus(); }, shut = () => { input.hidden = true; input.value = ''; input.blur(); };
@@ -61,7 +66,7 @@ export function mountHud(root: HTMLElement): { update(): void } {
     const pk = hud.prompt + hud.promptKey; show(prompt, !!hud.prompt && !ui.isOpen); if (pk !== promptKey) { promptKey = pk; prompt.replaceChildren(el('kbd', '', hud.promptKey), el('span', '', hud.prompt)); }
     show(cap, settings.captions && now < hud.captionUntil); set(cap, hud.caption); const d = hud.dialog && now < hud.dialog.until ? hud.dialog : null; show(dialog, !!d); if (d && dlg !== d.line) { dlg = d.line; dialog.replaceChildren(el('strong', '', d.who), el('span', '', d.line)); }
     show(speed, hud.speed !== null); if (hud.speed !== null) set(speed, `${Math.round(Math.abs(hud.speed) * 3.6)} km/h`); show(power, hud.power !== null); if (hud.power !== null) (power.firstChild as HTMLElement).style.height = `${hud.power * 100}%`;
-    if (n % 6 === 0 && !document.body.classList.contains('vr')) { const city = game.zone.startsWith('city') || game.zone.startsWith('race'); show(mapBtn, city); if (city) { const g = map.getContext('2d')!, p = game.cityPose(); g.save(); g.scale(2, 2); drawMap(g, 200, 200, { cx: p.x, cz: p.z, s: 1.35, mini: true }); g.restore(); } const b = bearing(); set(where, b && city ? `${b.name}, ${Math.round(b.metres)} m` : placeName()); }
+    if (n % 6 === 0 && !document.body.classList.contains('vr')) { const real = game.zone.startsWith('world:'), city = real || game.zone.startsWith('city') || game.zone.startsWith('race'); show(mapBtn, city); show(credit, real); if (real) { const g = map.getContext('2d')!, v = viewHere(0.75); if (v) { g.save(); g.scale(2, 2); drawWorld(g, 200, 200, v, false); drawPeople(g, 200, 200, v, store.job?.target); g.restore(); } } else if (city) { const g = map.getContext('2d')!, p = game.cityPose(); g.save(); g.scale(2, 2); drawMap(g, 200, 200, { cx: p.x, cz: p.z, s: 1.35, mini: true }); g.restore(); } const b = bearing(); set(where, b && city ? `${b.name}, ${Math.round(b.metres)} m` : placeName()); }
   } };
 }
 import { JOBS } from '../../../shared/world.ts';

@@ -18,6 +18,14 @@ npm run play
 
 Open http://localhost:8080 in Chrome, Edge or Firefox. Accounts and progress are stored in the `.data` folder.
 
+## Play in the real world
+
+![Paris, built from OpenStreetMap data](docs/images/real-world.jpg)
+
+Open the phone (Tab) and choose Real World. Search for a town, tap the map, pick a famous place or use Near me, then press Go there. The game builds the real streets and buildings in 3D. You can walk, meet others, bring your car and deliver parcels. Needs an internet connection.
+
+Map data © OpenStreetMap contributors.
+
 ## Play in a VR headset
 
 Headsets only allow VR on a secure address, so use the HTTPS start. Computer and headset must be on the same network.

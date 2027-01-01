@@ -19,6 +19,17 @@ Database migrations run at start-up, each in its own transaction.
 
 Run exactly one `app` container. The realtime hub keeps zones in memory, so a second copy would be a separate city.
 
+## Real World maps
+
+The server needs outgoing HTTPS to `tiles.openfreemap.org`. Behind a proxy, also set `NODE_USE_ENV_PROXY=1`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `WORLD_TILES` | `https://tiles.openfreemap.org/planet` | TileJSON address of any OpenMapTiles source, or `off` |
+| `WORLD_CACHE_MB` | `500` | Disk space for tiles in `DATA_DIR/tiles`. The folder can be deleted at any time |
+
+OpenFreeMap is free and promises no uptime. Host the tiles yourself before a large launch.
+
 ## Watch it
 
 - `/healthz` answers 200 when the database and Redis work.

@@ -1,3 +1,4 @@
+import { isWorldZone } from '../shared/geo.ts';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { VehicleMeta } from '../shared/catalogue.ts';
 import { simulateThrow, type V3 } from '../shared/hoop.ts';
@@ -8,7 +9,7 @@ import { bad, conflict, denied, missing, AppError } from './errors.ts';
 import type { Client, Hub, Veh } from './hub.ts';
 import { audit, dayKey, post, record, requireLevel, reward } from './progress.ts';
 
-interface JobRun { def: Job; view: JobView; clean: boolean; runId: string; busy: boolean }
+interface JobRun { def: Job; view: JobView; clean: boolean; runId: string; busy: boolean; /** set for shifts in the real world */ zone?: string }
 interface CourseRun { def: Course; view: CourseView; loan?: string; runId: string }
 interface CabRun { view: CabView; approach: Vec2[]; approachStart: number; user: string; zone: string; speed: number; length: number }
 const at = (c: Client, x: number, z: number, r: number) => Math.hypot(c.pose[0] - x, c.pose[2] - z) <= r;
@@ -34,7 +35,8 @@ export class Activities {
   }
   resume(c: Client): void {
     const j = this.jobs.get(c.userId), cab = [...this.cabs.values()].find((q) => q.user === c.userId);
-    if (j) this.hub.send(c.userId, { t: 'job', job: j.view });
+    if (j && (j.zone ? c.zone.split('#')[0] !== j.zone.split('#')[0] : isWorldZone(c.zone))) this.hub.run(c.userId, this.quitJob(c.userId));
+    else if (j) { if (j.zone) j.zone = c.zone; this.hub.send(c.userId, { t: 'job', job: j.view }); }
     if (cab) this.hub.send(c.userId, { t: 'cab', cab: cab.view });
   }
   disconnected(c: Client): void {
@@ -50,7 +52,7 @@ export class Activities {
     const r = this.courses.get(c.userId);
     if (r && (force || (r.def.kind === 'foot' ? !isCityZone(c.zone) : !c.zone.startsWith('race:')))) this.endCourse(c, false);
     const j = this.jobs.get(c.userId);
-    if (j && j.def.kind === 'stations' && j.def.zone !== c.zone) this.hub.run(c.userId, this.quitJob(c.userId));
+    if (j && (j.zone ? j.zone !== c.zone : isWorldZone(c.zone) || (j.def.kind === 'stations' && j.def.zone !== c.zone))) this.hub.run(c.userId, this.quitJob(c.userId));
   }
 
   // ------------------------------------------------------------ jobs
@@ -59,13 +61,14 @@ export class Activities {
     if (!def) throw missing('That job');
     if (this.jobs.has(userId)) throw conflict('JOB_ACTIVE', 'Finish or leave your current shift first.');
     if (this.courses.has(userId) || c.seat) throw conflict('BUSY', 'Finish what you are doing first.');
-    if ((def.zone === 'city' ? !c.zone.startsWith('city') : def.zone !== c.zone) || !at(c, def.x, def.z, 6)) throw bad('TOO_FAR', `Go to the ${def.name} sign to start.`);
+    const geo = id === 'courier' ? this.hub.geos.get(c.zone) : undefined;
+    if (!geo && ((def.zone === 'city' ? !c.zone.startsWith('city') : def.zone !== c.zone) || !at(c, def.x, def.z, 6))) throw bad('TOO_FAR', `Go to the ${def.name} sign to start.`);
     await requireLevel(this.hub.db, userId, def.minLevel, def.name);
     const wait = await this.hub.cache.getMany([`jobcd:${userId}`]);
     if (wait[0]) throw conflict('COOLDOWN', 'Take a short breather before your next shift.');
     const total = def.kind === 'stations' ? def.orders : def.stops;
     const view: JobView = { job: id, name: def.name, step: 0, total, earned: 0, endsAt: Date.now() + (def.kind === 'stations' ? 6 : 12) * 60000 };
-    const run: JobRun = { def, view, clean: true, runId: randomUUID(), busy: false };
+    const run: JobRun = { def, view, zone: geo ? c.zone : undefined, clean: true, runId: randomUUID(), busy: false };
     this.nextStep(run, c);
     if (def.kind === 'route' && def.vehicle) {
       const v = await this.loan(c, 'car-taxi', c.zone, [60, 0, 32.4, -Math.PI / 2], 'City Taxi');
@@ -85,6 +88,13 @@ export class Activities {
     const { def, view } = run;
     run.clean = true;
     if (def.kind === 'stations') { const r = pick(def.recipes); view.ticket = { name: r.name, seq: r.seq, done: 0 }; return; }
+    const geo = run.zone ? this.hub.geos.get(run.zone) : undefined;
+    if (geo) { // a real address: a named place close to a street, or any street nearby
+      const ok = (x: number, z: number) => { const d = Math.hypot(x - c.pose[0], z - c.pose[2]); return d > 60 && d < 320; }, l = geo.pois.filter((p) => ok(p.x, p.z) && p.name !== view.target?.name);
+      for (let i = 0; i < 12 && l.length; i++) { const p = pick(l), s = geo.street(p.x, p.z, { max: 30 }); if (s && ok(s.x, s.z)) { view.target = { name: p.name, x: s.x, z: s.z, what: 'Deliver the parcel' }; return; } }
+      const a = Math.random() * 6.28, s = geo.street(c.pose[0] + Math.sin(a) * 180, c.pose[2] + Math.cos(a) * 180, { free: ok }) ?? (view.step ? geo.street(c.pose[0], c.pose[2], { min: 40 }) : null); if (!s) throw bad('NO_ADDRESS', 'There are no addresses to deliver to around here. Try a busier place.');
+      view.target = { name: geo.streetName(s.x, s.z) || 'a nearby address', x: s.x, z: s.z, what: 'Deliver the parcel' }; return;
+    }
     const far = ADDRESSES.filter((a) => a.name !== view.target?.name && Math.hypot(a.x - c.pose[0], a.z - c.pose[2]) > (def.vehicle ? 60 : 25));
     const a = pick(far.length ? far : ADDRESSES);
     const [x, z] = def.vehicle ? (() => { const s = snapToRoad(a.x, a.z); return [s.x, s.z]; })() : [a.x, a.z];

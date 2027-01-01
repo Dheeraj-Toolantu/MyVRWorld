@@ -34,5 +34,8 @@ export const config = {
   zoneCapacity: Number(env.ZONE_CAPACITY ?? 50),
   /** Multiplies API rate limits; raised only by load tests. */
   rateScale: Number(env.RATE_SCALE ?? 1),
+  /** TileJSON address of OpenMapTiles vector tiles for the Real World mode, or "off". */
+  worldTiles: env.WORLD_TILES || 'https://tiles.openfreemap.org/planet',
+  worldCacheMb: Number(env.WORLD_CACHE_MB ?? 500),
   termsVersion: '2027-01',
 };

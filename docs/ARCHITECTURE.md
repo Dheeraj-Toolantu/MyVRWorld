@@ -25,6 +25,10 @@ flowchart LR
 | `client/src/core` | Network, settings, audio, data store |
 | `tests/`, `e2e/` | Rules and API tests, browser playtests |
 
+## Real World
+
+Each place is a square of 1.8 km around an origin that is part of the zone name, such as `world:18.922,72.835#1`. `shared/geo.ts` turns the same map tiles into streets, walls and water on the server, which checks every move, and in the client, which draws them. `server/world.ts` fetches tiles from OpenFreeMap, keeps them in `DATA_DIR/tiles`, and is the only part that talks to it. Visitors who pick a spot within 450 m of an occupied area join it. At the edge, players walk on into a new area.
+
 ## Principles
 
 - The client sends intent. The server checks distance, speed, level, price and ownership, then applies the change.

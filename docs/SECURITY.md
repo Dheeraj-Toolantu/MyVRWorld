@@ -23,7 +23,7 @@ This is an engineering description, not legal advice. Have privacy, consumer, ch
 | Crash reports and frame rate | Fixing problems | 30 days |
 | Audit log | Abuse and economy investigations | No automatic deletion yet |
 
-No email address, real name, birthday, location or payment data is requested. People under 13 are turned away and nothing is stored. Teens get stricter privacy. Players can export or delete their data under Profile or Privacy. Backups keep deleted data until they expire.
+No email address, real name, birthday or payment data is requested. Location is asked for only when a player presses Near me in the Real World screen. The browser rounds it to about two kilometres before anything is sent. The last place visited is saved with the session, like any position in the game. Map tiles are fetched by this server, so the map provider never sees a player's address or identity. People under 13 are turned away and nothing is stored. Teens get stricter privacy. Players can export or delete their data under Profile or Privacy. Backups keep deleted data until they expire.
 
 **Recovery:** the code shown at sign-up is the only way back in without the password. Staff cannot read it.
 
