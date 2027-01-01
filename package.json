@@ -1,0 +1,49 @@
+{
+  "name": "virtualverse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "VirtualVerse - persistent multiplayer virtual-life simulation for PC browsers and WebXR headsets",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx scripts/dev.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build && esbuild server/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/main.js --sourcemap --log-level=warning",
+    "start": "node scripts/start.mjs",
+    "start:lan": "node scripts/start.mjs --https",
+    "play": "npm run build && npm start",
+    "test": "vitest run",
+    "test:pg": "bash scripts/test-postgres.sh",
+    "test:e2e": "tsx e2e/run.ts",
+    "test:load": "tsx scripts/load-test.ts",
+    "role": "tsx scripts/set-role.ts",
+    "assets": "node scripts/fetch-assets.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@fontsource-variable/figtree": "^6.0.1",
+    "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "selfsigned": "^5.5.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "iwer": "^2.10.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
