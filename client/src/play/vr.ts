@@ -115,7 +115,8 @@ export class Vr {
   private drawWrist(): void {
     const g = this.wristG, a = activity(), m = mission(), b = bearing(), t = store.job?.ticket; g.fillStyle = '#14212b'; g.fillRect(0, 0, 640, 420); const line = (s: string, y: number, px: number, c = '#ffffff', w = 600) => { g.font = `${w} ${px}px "Figtree Variable", sans-serif`; g.fillStyle = c; g.textAlign = 'left'; g.fillText(s, 28, y, 584); };
     line(store.me ? `Level ${store.me.level}` : '', 56, 38); g.textAlign = 'right'; g.fillStyle = '#f2b632'; g.font = '700 40px "Figtree Variable", sans-serif'; if (store.me) g.fillText(vc(store.me.balance), 612, 56);
-    if (a) { line(a.title, 124, 40, '#f2b632', 700); a.lines.slice(0, 3).forEach((s, i) => line(s, 176 + i * 46, 34)); if (t) line(`Next: ${stationName(t.seq[t.done])}`, 334, 40, '#8fe0c0', 700); } else if (m) { line(m.name, 124, 40, '#f2b632', 700); line(m.step, 176, 34); }
+    if (hud.speed !== null) { line(`${Math.round(Math.abs(hud.speed) * 3.6)} km/h`, 190, 84, '#f2b632', 700); line(a ? a.lines[0] ?? a.title : 'A gets out when you have stopped', 250, 32); }
+    else if (a) { line(a.title, 124, 40, '#f2b632', 700); a.lines.slice(0, 3).forEach((s, i) => line(s, 176 + i * 46, 34)); if (t) line(`Next: ${stationName(t.seq[t.done])}`, 334, 40, '#8fe0c0', 700); } else if (m) { line(m.name, 124, 40, '#f2b632', 700); line(m.step, 176, 34); }
     if (b) { g.save(); g.translate(60, 376); g.rotate(-b.angle); g.beginPath(); g.moveTo(0, -26); g.lineTo(18, 20); g.lineTo(0, 9); g.lineTo(-18, 20); g.closePath(); g.fillStyle = '#f2b632'; g.fill(); g.restore(); g.font = '600 32px "Figtree Variable", sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(`${b.name}, ${Math.round(b.metres)} m`, 100, 388, 510); } else line('B or Y opens your phone', 388, 30, '#c3ced3'); this.wristTex.needsUpdate = true;
   }
 }

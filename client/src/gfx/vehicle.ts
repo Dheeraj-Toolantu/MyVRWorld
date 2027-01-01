@@ -57,6 +57,8 @@ export class Car {
     for (const k of [-1, 1]) T.push(box(0.48, 0.14, 0.5, k * sx, sy, sz, inC), box(0.46, 0.6, 0.13, k * sx, sy + 0.32, sz + 0.27, inC, 0.18), box(0.26, 0.17, 0.1, k * sx, sy + 0.7, sz + 0.34, inC, 0.1));
     if (body !== 'utility' && body !== 'sports') T.push(box(W * 0.72, 0.14, 0.5, 0, sy, sz + 0.98, inC), box(W * 0.72, 0.56, 0.13, 0, sy + 0.3, sz + 1.25, inC, 0.18));
     T.push(box(W * 0.84, 0.2, 0.34, 0, s.belt - 0.12, a + 0.3, '#24272b'), box(0.3, 0.1, 0.02, 0.0, s.belt - 0.09, a + 0.485, '#4cc3c9'), box(0.24, 0.22, 0.9, 0, sy + 0.04, sz - 0.25, '#2b2e32'), box(W * 0.9, 0.03, L * 0.5, 0, sill + 0.1, 0.1, '#26282b'));
+    // the painted shell runs through the cabin, so it is lined with dark trim and a raised dashboard for the view from the seats
+    T.push(box(W * 0.86, 0.05, d - a - 0.3, 0, s.belt + 0.03, (a + d) / 2 + 0.08, '#1b1e21'), box(W * 0.84, 0.1, 0.34, 0, s.belt + 0.06, a + 0.34, '#24272b'), box(W * 0.84, 0.03, 0.4, 0, s.belt + 0.115, a + 0.33, '#303439'), box(0.32, 0.15, 0.03, 0, s.belt + 0.15, a + 0.5, '#15181b'), box(0.28, 0.115, 0.01, 0, s.belt + 0.15, a + 0.518, '#3f9fa5'), box(0.26, 0.07, 0.06, -sx, s.belt + 0.15, a + 0.48, '#15181b'));
     if (body === 'utility') { T.push(box(W * 0.84, 0.04, L * 0.4, 0, 0.78, Z(0.78), '#2c2f33')); for (const k of [-1, 1]) T.push(box(0.05, 0.06, L * 0.41, k * W * 0.45, s.belt + 0.06, Z(0.78), '#1e2124')); }
     if (body === 'sports') T.push(box(W * 0.78, 0.03, 0.26, 0, s.belt + 0.26, Z(0.95), '#17191c'), box(0.04, 0.2, 0.12, -W * 0.28, s.belt + 0.15, Z(0.95), '#17191c'), box(0.04, 0.2, 0.12, W * 0.28, s.belt + 0.15, Z(0.95), '#17191c'));
     if (body === 'suv') for (const k of [-1, 1]) T.push(box(0.04, 0.05, (d - b2) * 0.9, k * rw * 0.42, s.roof + 0.07, (b2 + d) / 2, '#1e2124'));
@@ -67,9 +69,9 @@ export class Car {
     // --- decals
     if (c.decal) this.decal(c.decal, s, a, b2, d, W);
     // --- steering wheel
-    const rim = plain([tint(new THREE.TorusGeometry(0.18, 0.016, 8, 30), '#1b1d20'), tint(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).rotateX(Math.PI / 2), '#2b2e32'), box(0.34, 0.03, 0.015, 0, 0, 0, '#2b2e32'), box(0.03, 0.17, 0.015, 0, -0.09, 0, '#2b2e32')]); this.own.push(rim); const rimM = new THREE.Mesh(rim, trim); this.steer.add(rimM);
-    const holder = new THREE.Group(); holder.position.set(-sx, s.belt - 0.02, sz - 0.42); holder.rotation.x = -0.38; holder.add(this.steer); this.group.add(holder);
-    this.eye.set(-sx, Math.min(s.roof - 0.16, sy + 0.72), sz + 0.06);
+    const rim = plain([tint(new THREE.TorusGeometry(0.17, 0.014, 10, 48), '#1b1d20'), tint(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 16).rotateX(Math.PI / 2), '#2b2e32'), box(0.34, 0.03, 0.015, 0, 0, 0, '#2b2e32'), box(0.03, 0.17, 0.015, 0, -0.09, 0, '#2b2e32')]); this.own.push(rim); const rimM = new THREE.Mesh(rim, trim); this.steer.add(rimM);
+    const holder = new THREE.Group(); holder.position.set(-sx, s.belt + 0.08, Math.max(sz - 0.42, a + 0.6)); holder.rotation.x = -0.38; holder.add(this.steer); this.group.add(holder);
+    this.eye.set(-sx, Math.min(s.roof - 0.16, sy + 0.8), sz + 0.1);
     // --- wheels
     const wk = c.wheels ?? 'steel', wc = { steel: '#b4babd', alloy: '#e4e8ea', dark: '#3a3e43', gold: '#d9a93f' }[wk] ?? '#b4babd', n = { steel: 10, alloy: 5, dark: 9, gold: 12 }[wk] ?? 10, w = 0.22, tw: THREE.BufferGeometry[] = [tint(new THREE.CylinderGeometry(s.wheel, s.wheel, w, 30).rotateZ(Math.PI / 2), '#17181a'), tint(new THREE.TorusGeometry(s.wheel * 0.93, s.wheel * 0.09, 8, 30).rotateY(Math.PI / 2).translate(w / 2 - 0.01, 0, 0), '#1d1e21'), tint(new THREE.CylinderGeometry(s.wheel * 0.68, s.wheel * 0.68, 0.02, 26).rotateZ(Math.PI / 2).translate(w / 2 + 0.004, 0, 0), '#2a2d31'), tint(new THREE.TorusGeometry(s.wheel * 0.67, 0.016, 8, 30).rotateY(Math.PI / 2).translate(w / 2 + 0.01, 0, 0), wc), tint(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 14).rotateZ(Math.PI / 2).translate(w / 2 + 0.02, 0, 0), wc)];
     for (let i = 0; i < n; i++) tw.push(tint(new THREE.BoxGeometry(0.025, s.wheel * 0.62, wk === 'alloy' ? 0.075 : 0.032).translate(w / 2 + 0.012, s.wheel * 0.35, 0).rotateX((i / n) * Math.PI * 2), wc));
