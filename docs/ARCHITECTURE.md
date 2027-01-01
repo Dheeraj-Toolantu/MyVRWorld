@@ -1,0 +1,44 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  PC["Browser on PC"] --> C
+  HMD["Headset browser (WebXR)"] --> C["Client: Three.js, one UI model drawn as HTML or as a VR panel"]
+  C -- "HTTPS /api/v1: purchases, missions, social" --> A["Fastify API"]
+  C -- "WebSocket /ws: intent in, nearby state out, 10 times a second" --> H["Realtime hub"]
+  A <--> H
+  A --> P[("PostgreSQL or embedded PGlite")]
+  H --> P
+  A --> R[("Redis or memory: rate limits, presence")]
+  T["Team tools /admin.html"] --> A
+```
+
+## Structure
+
+| Folder | Contents |
+|---|---|
+| `shared/` | World layout, catalogue, missions, levels, protocol and physics rules used by both sides |
+| `server/` | API, realtime hub, economy, moderation, database migrations |
+| `client/src/gfx` | City, avatars, cars, interiors, furniture, renderer |
+| `client/src/play` | Controls, physics, furniture editor, other players, VR |
+| `client/src/ui` | Phone screens, map and heads-up display |
+| `client/src/core` | Network, settings, audio, data store |
+| `tests/`, `e2e/` | Rules and API tests, browser playtests |
+
+## Principles
+
+- The client sends intent. The server checks distance, speed, level, price and ownership, then applies the change.
+- Every VC movement is a ledger row written in the same transaction as what it paid for. The database itself rejects edits to the ledger and a second active owner of a property.
+- Purchases carry an idempotency key, so a retry returns the first receipt.
+- Players receive only what is near them in the same zone. Interiors and homes are separate zones. Each player's races run in their own instance.
+- Screens describe their content once. `ui/dom.ts` draws it as HTML and `ui/canvas.ts` draws it on a panel in VR.
+
+## Risks
+
+| Risk | Effect | Response |
+|---|---|---|
+| One realtime process | A restart disconnects everyone; one machine limits the number of players | Progress is saved and clients reconnect. To grow, split zones across processes using Redis |
+| WebSocket movement on poor networks | Short stalls | Positions are interpolated. WebTransport is the next step |
+| Headset performance is unmeasured | Discomfort below 72 FPS | Low preset is the default on headsets. Measure before promising support |
+| Word-list chat filter | Misses context and many languages | Report, mute and block exist. Add a managed moderation service before opening to the public |
+| Economy balance is untested with real players | Inflation | The economy page shows VC created and spent. Prices can be changed live |

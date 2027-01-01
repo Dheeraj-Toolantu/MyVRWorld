@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="VirtualVerse: a persistent multiplayer city to live in, on PC and in VR." />
+  <meta name="theme-color" content="#14212b" />
+  <title>VirtualVerse</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+</head>
+<body>
+  <canvas id="view" aria-label="3D view of the city"></canvas>
+  <div id="hud" hidden></div>
+  <div id="ui"></div>
+  <div id="boot"><div><h1>VirtualVerse</h1><p id="boot-text" role="status">Starting up</p></div></div>
+  <noscript>VirtualVerse needs JavaScript and WebGL.</noscript>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

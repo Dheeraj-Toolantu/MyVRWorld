@@ -1,0 +1,35 @@
+body { margin: 0; background: #f7f4ec; color: #14212b; font: 15px/1.45 "Figtree Variable", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+h1, h2 { font-family: "Bricolage Grotesque Variable", sans-serif; margin: 0; }
+header { background: #14212b; color: #f7f4ec; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+header h1 { font-size: 20px; margin-right: auto; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { min-height: 38px; padding: 6px 14px; border-radius: 10px; border: 1.5px solid #cfc8b6; background: #fffdf8; font-weight: 600; cursor: pointer; }
+button:hover { border-color: #14212b; }
+button.danger { color: #b93c26; }
+nav button { background: transparent; color: #f7f4ec; border-color: transparent; }
+nav button.on { background: #f2b632; color: #14212b; }
+main { padding: 20px 24px 60px; max-width: 1300px; }
+main h2 { font-size: 21px; margin: 8px 0 12px; }
+section { margin-bottom: 30px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid #ddd6c6; vertical-align: top; }
+th { font-weight: 600; color: #58656d; }
+td.num, th.num { text-align: right; }
+td .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 40px; margin-bottom: 18px; }
+.facts b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.msg { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; background: #d9efe2; }
+.msg.bad { background: #fbe3dc; color: #7d2413; }
+.ctx { max-width: 420px; font-size: 14px; color: #3f4c53; }
+form.find, form.login { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+form.login { flex-direction: column; max-width: 340px; margin: 12vh auto; }
+input, select, textarea { min-height: 38px; padding: 6px 10px; border-radius: 10px; border: 1.5px solid #b8b2a2; background: #fff; }
+dialog { border: 0; border-radius: 16px; padding: 22px; width: min(440px, 92vw); background: #f7f4ec; }
+dialog::backdrop { background: rgba(20, 33, 43, .6); }
+dialog form { display: flex; flex-direction: column; gap: 12px; }
+dialog label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+dialog .acts { display: flex; gap: 8px; justify-content: flex-end; }
+:focus-visible { outline: 3px solid #f2b632; outline-offset: 2px; }

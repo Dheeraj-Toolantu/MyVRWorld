@@ -1,0 +1,201 @@
+# API
+
+Base address `/api/v1`, JSON in and out. Input is validated in `server/`, and the definitions there are the exact contract.
+
+- **Sign in:** `POST /auth/login` returns an access token (15 minutes) and a refresh token (30 days, replaced on each use). Send `Authorization: Bearer <accessToken>`.
+- **Valuable requests** need an `Idempotency-Key` header of 8 to 80 characters. Repeating a key returns the first result.
+- **Errors** look like `{"error":{"code":"INSUFFICIENT_FUNDS","message":"..."}}` with a matching HTTP status.
+- **Operations:** `GET /healthz`, and `GET /metrics` from the same machine or with `METRICS_TOKEN`.
+
+## admin
+
+| Method | Path |
+|---|---|
+| `GET` | `/admin/reports` |
+| `POST` | `/admin/reports/:id/dismiss` |
+| `GET` | `/admin/players` |
+| `POST` | `/admin/players/:id/action` |
+| `GET` | `/admin/appeals` |
+| `POST` | `/admin/appeals/:id` |
+| `GET` | `/admin/audit` |
+| `GET` | `/admin/economy` |
+| `POST` | `/admin/players/:id/adjust` |
+| `GET` | `/admin/catalogue` |
+| `PATCH` | `/admin/catalogue/:id` |
+| `GET` | `/admin/properties` |
+| `POST` | `/admin/properties/:id/recover` |
+
+## auth
+
+| Method | Path |
+|---|---|
+| `POST` | `/auth/register` |
+| `POST` | `/auth/login` |
+| `POST` | `/auth/refresh` |
+| `POST` | `/auth/logout` |
+| `POST` | `/auth/recover` |
+| `POST` | `/auth/appeal` |
+
+## business
+
+| Method | Path |
+|---|---|
+| `GET` | `/business` |
+| `POST` | `/business` |
+| `POST` | `/business/restock` |
+| `POST` | `/business/collect` |
+| `PUT` | `/business` |
+| `POST` | `/business/:id/buy` |
+
+## cab
+
+| Method | Path |
+|---|---|
+| `POST` | `/cab/quote` |
+| `POST` | `/cab/book` |
+| `POST` | `/cab/cancel` |
+
+## catalogue
+
+| Method | Path |
+|---|---|
+| `GET` | `/catalogue/items` |
+
+## classes
+
+| Method | Path |
+|---|---|
+| `GET` | `/classes` |
+| `POST` | `/classes/:id/complete` |
+
+## client-events
+
+| Method | Path |
+|---|---|
+| `POST` | `/client-events` |
+
+## courses
+
+| Method | Path |
+|---|---|
+| `POST` | `/courses/:id/start` |
+| `POST` | `/courses/quit` |
+
+## events
+
+| Method | Path |
+|---|---|
+| `GET` | `/events` |
+
+## hoop
+
+| Method | Path |
+|---|---|
+| `POST` | `/hoop/throw` |
+
+## inventory
+
+| Method | Path |
+|---|---|
+| `GET` | `/inventory` |
+| `POST` | `/inventory/:id/equip` |
+| `POST` | `/inventory/unequip` |
+| `PUT` | `/inventory/:id/favourite` |
+
+## jobs
+
+| Method | Path |
+|---|---|
+| `POST` | `/jobs/:id/start` |
+| `POST` | `/jobs/act` |
+| `POST` | `/jobs/quit` |
+
+## me
+
+| Method | Path |
+|---|---|
+| `GET` | `/me` |
+| `PATCH` | `/me/profile` |
+| `PUT` | `/me/avatar` |
+| `PUT` | `/me/privacy` |
+| `PUT` | `/me/settings` |
+| `POST` | `/me/seen` |
+| `POST` | `/me/skip-tutorial` |
+| `PUT` | `/me/waypoint` |
+| `POST` | `/me/notices/:id/acknowledge` |
+| `POST` | `/me/appeal` |
+| `GET` | `/me/export` |
+| `DELETE` | `/me` |
+
+## missions
+
+| Method | Path |
+|---|---|
+| `GET` | `/missions` |
+| `POST` | `/missions/:id/accept` |
+| `POST` | `/missions/:id/claim` |
+
+## projects
+
+| Method | Path |
+|---|---|
+| `GET` | `/projects` |
+| `POST` | `/projects/:id/contribute` |
+
+## properties
+
+| Method | Path |
+|---|---|
+| `GET` | `/properties/available` |
+| `GET` | `/properties` |
+| `GET` | `/properties/mine` |
+| `GET` | `/properties/:id` |
+| `POST` | `/properties/:id/purchase` |
+| `POST` | `/properties/:id/lease` |
+| `POST` | `/properties/:id/lease/cancel` |
+| `POST` | `/properties/:id/build` |
+| `PUT` | `/properties/:id/visitors` |
+| `GET` | `/properties/:id/layout` |
+| `PUT` | `/properties/:id/layout` |
+
+## social
+
+| Method | Path |
+|---|---|
+| `GET` | `/social` |
+| `GET` | `/social/nearby` |
+| `GET` | `/social/players/:id` |
+| `POST` | `/social/requests` |
+| `POST` | `/social/requests/:id/respond` |
+| `DELETE` | `/social/friends/:id` |
+| `PUT` | `/social/friends/:id/favourite` |
+| `GET` | `/social/messages/:id` |
+| `PUT` | `/social/blocks/:id` |
+| `POST` | `/social/report` |
+| `POST` | `/social/invitations` |
+| `POST` | `/social/invitations/:id/respond` |
+| `POST` | `/social/remove-visitor/:id` |
+
+## vehicles
+
+| Method | Path |
+|---|---|
+| `GET` | `/vehicles` |
+| `GET` | `/vehicles/rentals` |
+| `POST` | `/vehicles/:id/rent` |
+| `POST` | `/vehicles/:id/return` |
+| `POST` | `/vehicles/:id/spawn` |
+| `POST` | `/vehicles/:id/store` |
+| `PUT` | `/vehicles/:id/customisation` |
+
+## wallet
+
+| Method | Path |
+|---|---|
+| `GET` | `/wallet` |
+| `GET` | `/wallet/ledger` |
+| `POST` | `/wallet/purchase` |
+
+## Realtime
+
+Connect to `/ws` and send `{"t":"auth","token":"<accessToken>"}` first. Message types are defined in [`shared/protocol.ts`](../shared/protocol.ts). The client sends movement and requests such as `enter`, `chat` and `emote`. The server answers with `snap` (nearby players and vehicles, 10 times a second), `fix` (a corrected position), `zone`, `refresh` (data to reload) and others. A connection may send at most 60 messages a second.
