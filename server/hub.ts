@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { EMOTES, type VehicleMeta } from '../shared/catalogue.ts';
 import type { C2S, PlayerInfo, Pose, S2C, VehicleInfo, VrPose } from '../shared/protocol.ts';
 import { BOUNDS, BUILDING, INTERIORS, HOME_SHELLS, LANDMARKS, NPCS, PARKING, SAFE_SPAWN, doorOf, insideSolid, interiorSolids, isCityZone, plotBuilding, type HomeShell } from '../shared/world.ts';
+import { AREA, isWorldZone, toLocal, validOrigin, worldZone, zoneOrigin, type Geo, type Origin } from '../shared/geo.ts';
+import { WorldMap } from './world.ts';
 import { loadIdentity, verifyAccess, type Privacy } from './auth.ts';
 import { bus } from './bus.ts';
 import type { Cache } from './cache.ts';
@@ -30,6 +32,7 @@ const C2S_SCHEMA = z.discriminatedUnion('t', [
   z.object({ t: z.literal('move'), p: pose, a: z.number().int().min(0).max(9), vr: z.object({ h: seven, l: seven, r: seven }).optional(), veh: z.object({ id: z.string().max(60), p: pose, s: num }).optional(), tp: z.boolean().optional() }),
   z.object({ t: z.literal('enter'), zone: z.string().max(60) }),
   z.object({ t: z.literal('leave') }),
+  z.object({ t: z.literal('world'), lat: num, lon: num, view: z.boolean().optional() }),
   z.object({ t: z.literal('respawn') }),
   z.object({ t: z.literal('chat'), ch: z.enum(['public', 'party', 'dm']), to: z.uuid().optional(), text: z.string().min(1).max(240) }),
   z.object({ t: z.literal('emote'), e: z.enum(EMOTES) }),
@@ -51,6 +54,9 @@ export class Hub {
   parties = new Map<string, Set<string>>();
   partyOf = new Map<string, string>();
   act: Activities;
+  world = new WorldMap();
+  /** Streets and buildings of every real-world zone in use. */
+  geos = new Map<string, Geo>();
   metrics = { connections: 0, messages: 0, corrections: 0, tickMs: 0, snapBytes: 0 };
   private timer: NodeJS.Timeout;
   private ticks = 0;
@@ -122,6 +128,8 @@ export class Hub {
   /** Last confirmed place if it is still open to this player, otherwise their own home. */
   private async restore(c: Client, s: { zone?: string; pose?: Pose } | null): Promise<{ zone: string; pose: Pose }> {
     if (s?.zone?.startsWith('city') && s.pose && !insideSolid(s.pose[0], 0, s.pose[2], 0)) return { zone: this.pickCity(), pose: [s.pose[0], 0, s.pose[2], s.pose[3]] };
+    const o = s?.zone ? zoneOrigin(s.zone) : null;
+    if (o && s?.pose) try { const g = await this.world.geo(o), zone = this.pickWorld(o); this.geos.set(zone, g); const p: Pose = [s.pose[0], 0, s.pose[2], s.pose[3]]; return { zone, pose: g.open(p[0], p[2]) && !g.inWater(p[0], p[2]) ? p : this.landing(g, 0, 0) }; } catch { return this.homeSpot(c.userId); }
     if (s?.zone) try { return { zone: s.zone, pose: s.pose ?? (await this.entrance(c, s.zone)) }; } catch { /* no longer available */ }
     return this.homeSpot(c.userId);
   }
@@ -144,15 +152,40 @@ export class Hub {
   }
   private async save(c: Client): Promise<void> {
     const city = isCityZone(c.zone);
-    await this.db.exec('UPDATE player_profiles SET last_safe_spawn=$2 WHERE user_id=$1', [c.userId, JSON.stringify(city ? { zone: 'city', pose: this.onFoot(c.pose) } : { zone: c.zone, pose: c.pose })]);
+    await this.db.exec('UPDATE player_profiles SET last_safe_spawn=$2 WHERE user_id=$1', [c.userId, JSON.stringify(city ? { zone: 'city', pose: this.onFoot(c.zone, c.pose) } : { zone: c.zone, pose: c.pose })]);
   }
-  private onFoot(p: Pose): Pose { return insideSolid(p[0], 0, p[2], -0.4) ? [SAFE_SPAWN.x, 0, SAFE_SPAWN.z, SAFE_SPAWN.yaw] : [p[0], 0, p[2], p[3]]; }
+  private onFoot(zone: string, p: Pose): Pose { const g = this.geos.get(zone); if (g) return g.open(p[0], p[2]) ? [p[0], 0, p[2], p[3]] : this.landing(g, p[0], p[2]); return insideSolid(p[0], 0, p[2], -0.4) ? [SAFE_SPAWN.x, 0, SAFE_SPAWN.z, SAFE_SPAWN.yaw] : [p[0], 0, p[2], p[3]]; }
 
   // ------------------------------------------------------------ zones
   pickCity(): string {
     const load = new Map<string, number>();
     for (const c of this.clients.values()) if (c.zone.startsWith('city')) load.set(c.zone, (load.get(c.zone) ?? 0) + 1);
     for (let i = 1; ; i++) if ((load.get(`city#${i}`) ?? 0) < config.zoneCapacity) return `city#${i}`;
+  }
+  // ------------------------------------------------------------ the real world
+  /** Visitors to the same place share a zone, up to its capacity. */
+  private pickWorld(o: Origin): string {
+    for (let i = 1; ; i++) { const zone = worldZone(o, i); let n = 0; for (const c of this.clients.values()) if (c.zone === zone) n++; if (n < config.zoneCapacity) return zone; }
+  }
+  private landing(g: Geo, x: number, z: number, view = false): Pose {
+    const s = g.arrive(x, z, view) ?? g.arrive(0, 0); if (!s) throw bad('NO_LAND', 'There is nowhere to stand there. Pick a spot on land.');
+    return [s.x, 0, s.z, s.yaw];
+  }
+  async travel(c: Client, to: Origin, view = false): Promise<void> {
+    if (c.travelling) return;
+    if (!validOrigin(to)) throw bad('OFF_THE_MAP', 'The map does not reach that far.');
+    if (c.seat) throw bad('IN_VEHICLE', 'Get out of the vehicle first.');
+    if (c.zone.startsWith('race:')) throw bad('BUSY', 'Finish your race first.');
+    if ((await this.cache.hit(`travel:${c.userId}`, 60)) > 12 * config.rateScale) throw new AppError(429, 'RATE_LIMITED', 'That is a lot of travelling. Please wait a minute.');
+    c.travelling = true;
+    try {
+      // join people who are already close by, if the spot lies well inside their area
+      const busy = new Map<string, number>(); for (const o of this.clients.values()) if (isWorldZone(o.zone)) busy.set(o.zone, (busy.get(o.zone) ?? 0) + 1);
+      const shared = [...busy].filter(([, n]) => n < config.zoneCapacity).map(([zone]) => { const [x, z] = toLocal(zoneOrigin(zone)!, to); return { zone, d: Math.max(Math.abs(x), Math.abs(z)) }; }).filter((q) => q.d < AREA / 2).sort((a, b) => a.d - b.d)[0]?.zone;
+      const o = shared ? zoneOrigin(shared)! : { lat: Number(to.lat.toFixed(3)), lon: Number(to.lon.toFixed(3)) }, g = await this.world.geo(o), zone = shared ?? this.pickWorld(o), [x, z] = toLocal(o, to), pose = this.landing(g, x, z, view);
+      if (this.clients.get(c.userId) !== c) return;
+      this.geos.set(zone, g); this.move(c, zone, pose);
+    } finally { c.travelling = false; }
   }
   private async entrance(c: Client, zone: string): Promise<Pose> {
     const [kind, id] = [zone.slice(0, zone.indexOf(':')), zone.slice(zone.indexOf(':') + 1)];
@@ -217,6 +250,7 @@ export class Hub {
     switch (m.t) {
       case 'move': return this.onMove(c, m);
       case 'enter': return this.run(c.userId, this.enter(c, m.zone));
+      case 'world': return this.run(c.userId, this.travel(c, { lat: m.lat, lon: m.lon }, m.view));
       case 'leave': return this.run(c.userId, this.leave(c));
       case 'respawn': return this.run(c.userId, this.respawn(c));
       case 'chat': return this.run(c.userId, this.chat(c, m.ch, m.text, m.to));
@@ -246,7 +280,8 @@ export class Hub {
       const [x, , zz] = m.veh.p, top = veh.meta.topSpeed * 1.35 + 3;
       c.budget = Math.min(top * 1.5, c.budget + top * dt);
       const d = Math.hypot(x - veh.pose[0], zz - veh.pose[2]);
-      if (d > c.budget || !inBounds(x, zz) || insideSolid(x, 0, zz, 0.9)) { c.pose = [...veh.pose]; return this.fix(c, 'vehicle'); }
+      const g = this.geos.get(c.zone);
+      if (d > c.budget || (g ? !g.open(x, zz, 1.2) : !inBounds(x, zz) || insideSolid(x, 0, zz, 0.9))) { c.pose = [...veh.pose]; return this.fix(c, 'vehicle'); }
       c.budget -= d;
       veh.pose = [x, 0, zz, m.veh.p[3]]; veh.speed = m.veh.s; veh.version++;
       c.pose = [x, 0, zz, m.p[3]]; c.version++;
@@ -255,13 +290,14 @@ export class Hub {
     const [x, y, zz] = m.p, d = Math.hypot(x - c.pose[0], zz - c.pose[2]);
     c.budget = Math.min(BUDGET_CAP, c.budget + WALK_BUDGET * dt);
     const city = isCityZone(c.zone);
-    if (d > c.budget || y < -1 || y > (city ? 9 : 4) || !this.validSpot(c.zone, x, y, zz)) return this.fix(c, 'movement');
+    if (d > c.budget || y < -1 || y > (city ? 9 : isWorldZone(c.zone) ? 3 : 4) || !this.validSpot(c.zone, x, y, zz)) return this.fix(c, 'movement');
     c.budget -= d;
     c.walked += d;
     if (c.walked > 8 && c.walked - d <= 8) this.run(c.userId, this.db.tx((t) => record(t, c.userId, 'move')));
     c.pose = m.p; c.anim = m.a; c.vr = m.vr; c.version++;
   }
   private validSpot(zone: string, x: number, y: number, zz: number): boolean {
+    if (isWorldZone(zone)) return this.geos.get(zone)?.open(x, zz, 0.6) ?? false;
     if (isCityZone(zone)) return inBounds(x, zz) && !insideSolid(x, y, zz);
     if (zone.startsWith('in:')) { const i = INTERIORS[zone.slice(3)]; return Math.abs(x) < i.w / 2 && Math.abs(zz) < i.d / 2 && !insideSolid(x, y, zz, 0.6, interiorSolids(i)); }
     return Math.abs(x) < 10 && Math.abs(zz) < 8;
@@ -269,6 +305,7 @@ export class Hub {
   async respawn(c: Client): Promise<void> {
     if ((await this.cache.hit(`respawn:${c.userId}`, 10)) > 2) throw new AppError(429, 'RATE_LIMITED', 'Please wait a few seconds before using this again.');
     this.act.zoneChanged(c, true);
+    const g = this.geos.get(c.zone); if (g) return this.move(c, c.zone, this.landing(g, 0, 0), 'You are back where this area starts.');
     this.move(c, this.pickCity(), [SAFE_SPAWN.x, 0, SAFE_SPAWN.z, SAFE_SPAWN.yaw], 'You are back at Maple Court.');
   }
   private async greet(c: Client, id: string): Promise<void> {
@@ -370,16 +407,21 @@ export class Hub {
   /** Brings an owned or rented car out at the nearest parking area, if the player is standing at one. */
   async spawnVehicle(userId: string, id: string): Promise<{ lot: string }> {
     const c = this.clients.get(userId);
-    if (!c || !c.zone.startsWith('city')) throw bad('NOT_IN_CITY', 'Go to a parking area in the city first.');
-    const lot = PARKING.find((p) => near2(c.pose, p.x, p.z, 34));
+    const geo = c && this.geos.get(c.zone);
+    if (!c || (!geo && !c.zone.startsWith('city'))) throw bad('NOT_IN_CITY', 'Go to a parking area in the city first.');
+    if (c.seat) throw bad('IN_VEHICLE', 'Get out of the vehicle first.');
+    const taken = (x: number, z: number) => [...this.vehicles.values()].some((v) => v.zone === c.zone && near2(v.pose, x, z, 5));
+    const kerb = geo?.street(c.pose[0], c.pose[2], { drive: true, max: 150, free: (x, z) => !taken(x, z) && Math.hypot(x - c.pose[0], z - c.pose[2]) > 3 });
+    if (geo && !kerb) throw bad('NO_STREET', 'There is no street for a car near you. Walk to one first.');
+    const lot = kerb ? { id: null, name: geo!.streetName(kerb.x, kerb.z) || 'the nearest street', spots: [kerb] } : PARKING.find((p) => near2(c.pose, p.x, p.z, 34));
     if (!lot) throw bad('NOT_AT_PARKING', 'Walk to a parking area first: Auto Mile, Maple Court Bays or the Adventure Zone lot.');
-    const spot = lot.spots.filter((s) => ![...this.vehicles.values()].some((v) => v.zone === c.zone && near2(v.pose, s.x, s.z, 3))).sort((a, b) => Math.hypot(a.x - c.pose[0], a.z - c.pose[2]) - Math.hypot(b.x - c.pose[0], b.z - c.pose[2]))[0];
+    const spot = lot.spots.filter((s) => kerb || ![...this.vehicles.values()].some((v) => v.zone === c.zone && near2(v.pose, s.x, s.z, 3))).sort((a, b) => Math.hypot(a.x - c.pose[0], a.z - c.pose[2]) - Math.hypot(b.x - c.pose[0], b.z - c.pose[2]))[0];
     if (!spot) throw conflict('LOT_FULL', 'Every bay here is taken. Try again in a moment.');
     for (const v of this.vehicles.values()) if (v.controller === userId && !v.auto && v.info.kind !== 'loan') await this.storeVehicle(userId, v.id); // one at a time on the street
     await this.db.tx(async (t) => {
       const v = await lockVehicle(t, id);
       if (!controls(v, userId)) throw denied('This is not your vehicle.', 'NOT_OWNER');
-      await t.exec(`UPDATE vehicles SET status='out', garage_id=$2${v.fleet_no ? ', customisation=\'{"driven":"1"}\'' : ''} WHERE id=$1`, [id, lot.id]);
+      await t.exec(`UPDATE vehicles SET status='out', garage_id=COALESCE($2::text, garage_id)${v.fleet_no ? ', customisation=\'{"driven":"1"}\'' : ''} WHERE id=$1`, [id, lot.id]);
       if (v.owner_id === userId) await record(t, userId, 'vehicle.spawn', v.catalogue_vehicle_id);
       t.after(() => this.addVehicle({ id, zone: c.zone, pose: [spot.x, 0, spot.z, spot.yaw], controller: userId, meta: v.meta, info: { id, item: v.catalogue_vehicle_id, custom: v.customisation, label: v.name, kind: v.fleet_no ? 'rental' : 'owned' } }));
     });
@@ -419,8 +461,8 @@ export class Hub {
       if (v.driver === c.userId) v.driver = undefined;
       v.speed = 0; v.idleSince = Date.now(); v.version++;
       const [x, , zz, yaw] = v.pose;
-      const side = [-1, 1].map((s): Pose => [x + Math.cos(yaw) * 2 * s, 0, zz - Math.sin(yaw) * 2 * s, yaw]).find((p) => !insideSolid(p[0], 0, p[2], -0.3));
-      c.pose = side ?? this.onFoot(v.pose);
+      const side = [-1, 1].map((s): Pose => [x + Math.cos(yaw) * 2 * s, 0, zz - Math.sin(yaw) * 2 * s, yaw]).find((p) => (this.geos.get(v.zone) ? this.geos.get(v.zone)!.open(p[0], p[2]) : !insideSolid(p[0], 0, p[2], -0.3)));
+      c.pose = side ?? this.onFoot(v.zone, v.pose);
     }
     c.version++; c.budget = BUDGET_CAP;
     this.raw(c, { t: 'seat', veh: null, drive: false });
@@ -443,6 +485,7 @@ export class Hub {
     if (sec) {
       for (const c of this.clients.values()) { c.msgs = 0; this.observe(c, now); }
       if (this.ticks % 300 === 0) for (const c of this.clients.values()) void this.cache.set(`presence:${c.userId}`, c.presence, 90).catch(() => {});
+      if (this.ticks % 600 === 0) for (const zone of this.geos.keys()) if (![...this.clients.values()].some((c) => c.zone === zone) && ![...this.vehicles.values()].some((v) => v.zone === zone)) this.geos.delete(zone);
       for (const v of [...this.vehicles.values()]) if (!v.auto && !v.driver && v.info.kind !== 'loan' && now - v.idleSince > 120000 && v.controller && !this.clients.has(v.controller)) this.run(v.controller, this.storeVehicle(v.controller, v.id));
     }
     const zones = new Map<string, Client[]>();

@@ -9,6 +9,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?set it in .env}
       TRUST_PROXY: ${TRUST_PROXY:-0}
+      WORLD_TILES: ${WORLD_TILES:-}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       db: { condition: service_healthy }

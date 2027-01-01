@@ -1,3 +1,5 @@
+import { isWorldZone, zoneOrigin } from '../shared/geo.ts';
+import { worldRoutes } from './world.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -50,7 +52,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
   // ---------------------------------------------------------- cross-cutting
   app.addHook('onRequest', async (req, reply) => {
     reply.headers({
-      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'permissions-policy': 'xr-spatial-tracking=(self), camera=(), microphone=(), geolocation=()',
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'permissions-policy': 'xr-spatial-tracking=(self), camera=(), microphone=(), geolocation=(self)',
       'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
     });
     if (!req.url.startsWith('/api/')) return;
@@ -235,6 +237,8 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
       for (const c of hub.clients.values()) if (c.zone === `home:${id}` && c.userId !== req.user.id) bus.send(c.userId, { t: 'refresh', what: ['properties'] });
       return r;
     });
+
+    worldRoutes(api, hub.world, cache, () => { const m = new Map<string, number>(); for (const c of hub.clients.values()) if (isWorldZone(c.zone) && c.presence !== 'invisible') { const k = c.zone.slice(0, c.zone.indexOf('#')); m.set(k, (m.get(k) ?? 0) + 1); } return [...m].map(([k, players]) => ({ ...zoneOrigin(`${k}#1`)!, players })); });
 
     // -------------------------------------------------------- vehicles & cabs
     api.get('/vehicles', async (req) => ({ vehicles: await shop.myVehicles(db, req.user.id) }));

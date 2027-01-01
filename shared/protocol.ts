@@ -15,6 +15,8 @@ export type C2S =
   | { t: 'move'; p: Pose; a: number; vr?: VrPose; veh?: { id: string; p: Pose; s: number }; tp?: boolean }
   | { t: 'enter'; zone: string }
   | { t: 'leave' }
+  /** Travel to a real place. `view` starts a little back from it, facing it. */
+  | { t: 'world'; lat: number; lon: number; view?: boolean }
   | { t: 'respawn' }
   | { t: 'chat'; ch: 'public' | 'party' | 'dm'; to?: string; text: string }
   | { t: 'emote'; e: Emote }

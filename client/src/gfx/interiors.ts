@@ -8,7 +8,7 @@ import { Car } from './vehicle.ts';
 
 /** What happens when the player uses something. */
 export type Act =
-  | { t: 'enter'; zone: string } | { t: 'leave' } | { t: 'screen'; id: string; arg?: string } | { t: 'greet'; npc: string } | { t: 'job'; id: string } | { t: 'station'; id: string } | { t: 'course'; id: string }
+  | { t: 'enter'; zone: string } | { t: 'leave' } | { t: 'onward' } | { t: 'screen'; id: string; arg?: string } | { t: 'greet'; npc: string } | { t: 'job'; id: string } | { t: 'station'; id: string } | { t: 'course'; id: string }
   | { t: 'car'; id: string } | { t: 'sit'; x: number; z: number; yaw: number; y: number } | { t: 'hoop' } | { t: 'emote'; e: string } | { t: 'deliver' };
 /** Something the player can walk up to or point at. */
 export interface Hot { x: number; y: number; z: number; r: number; label: string; act: Act; /** only while this job is running */ job?: string }

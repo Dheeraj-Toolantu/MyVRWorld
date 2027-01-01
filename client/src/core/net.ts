@@ -37,6 +37,10 @@ class Net {
       this.onSignedOut(); throw e;
     }
   }
+  async bytes(path: string): Promise<Uint8Array> {
+    const go = () => fetch(`/api/v1${path}`, { headers: { authorization: `Bearer ${this.access}` } }); if (!this.access) await this.renew();
+    let r = await go(); if (r.status === 401 && (await this.renew())) r = await go(); if (!r.ok) throw new ApiError(r.status, 'ERROR', 'The map could not be loaded.'); return new Uint8Array(await r.arrayBuffer());
+  }
   get = (p: string) => this.call('GET', p);
   post = (p: string, b: unknown = {}) => this.call('POST', p, b);
   put = (p: string, b: unknown) => this.call('PUT', p, b);

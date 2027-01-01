@@ -1,3 +1,4 @@
+import { game as api } from './play/api.ts';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/figtree';
 import './style.css';
@@ -26,7 +27,7 @@ async function main(): Promise<void> {
   stage.setQuality(settings.quality); mountPanel(document.getElementById('ui')!);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); report('webgl', 'context lost'); ui.toast('warn', 'The graphics driver restarted', 'Please reload the page. Your progress is saved.'); });
   await Promise.all([document.fonts.load('500 20px "Figtree Variable"'), document.fonts.load('700 20px "Bricolage Grotesque Variable"')]).catch(() => {});
-  const game = new Game(stage); if (localStorage.getItem('vv.debug')) Object.assign(window, { vv: { game, stage, ui, store } });
+  const game = new Game(stage); if (localStorage.getItem('vv.debug')) Object.assign(window, { vv: { game, api, stage, ui, store } });
   text.textContent = 'Painting the sky'; await stage.loadSky().catch(() => {});
   await game.build((t) => { text.textContent = t; });
   const clock = new THREE.Timer(); clock.connect(document);
