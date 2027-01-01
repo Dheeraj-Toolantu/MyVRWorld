@@ -1,9 +1,8 @@
 import { COURSES, PROPERTY_SEEDS } from '../shared/world.ts';
 import { befriend, Player } from '../tests/helpers.ts';
-import { SHOTS, g, put, ready, signedIn, until, walkTo, type Story } from './kit.ts';
+import { SHOTS, g, settle, put, ready, signedIn, until, walkTo, type Story } from './kit.ts';
 type Any = any; // eslint-disable-line
 const use = async (s: Story) => { await s.page.keyboard.press('KeyE'); };
-const settle = (s: Story, ms = 500) => s.page.waitForTimeout(ms);
 const prompt = (s: Story, t: string, ms = 8000) => until(s, `(game.hot?.label??'').includes(${JSON.stringify(t)})`, ms);
 
 export const STORIES: Record<string, { run: (s: Story) => Promise<void>; quality?: string; vr?: boolean; size?: [number, number] }> = {
@@ -23,6 +22,7 @@ export const STORIES: Record<string, { run: (s: Story) => Promise<void>; quality
     if (await g(s, 'ui.isOpen')) await g(s, 'ui.force()'); await p.keyboard.press('KeyJ'); await settle(s, 800); await s.shot('7-missions'); const claim = p.locator('.panel button:has-text("Claim")').first(), before = await g<number>(s, 'store.me.balance'); await claim.click(); s.step('reward can be claimed', await until(s, `store.me.balance>${before}`)); await settle(s); await p.keyboard.press('Escape'); if (await g(s, 'ui.isOpen')) await g(s, 'ui.force()');
     // settings survive a reload (TC-14)
     await g(s, `ui.root('settings')`); await p.click('.choice button:has-text("High")').catch(() => p.click('.choice button:has-text("Medium")')); await settle(s, 1200); const q = await g(s, 'stage.quality'); await p.reload(); await ready(s); s.step('graphics setting and session survive a reload', (await g(s, 'stage.quality')) === q && q !== 'low', q); s.step('comes back where they left off', await g<string>(s, 'game.zone').then((z) => z.startsWith('city')));
+    await p.route('**/me/settings', (r) => r.fulfill({ status: 429, body: '{}' })); await g(s, `ui.root('settings')`); await p.click('.choice button:has-text("Low")'); await until(s, `stage.quality==='low'`); await settle(s, 800); await p.unroute('**/me/settings'); await p.reload(); await ready(s); s.step('a setting whose save did not arrive is kept', await g(s, `stage.quality==='low'`), await g(s, 'stage.quality'));
   } },
   /** Shopping, wearing, and the wallet, in the mall. */
   shopper: { run: async (s) => {
@@ -48,7 +48,7 @@ export const STORIES: Record<string, { run: (s: Story) => Promise<void>; quality
   /** Courier shift, hoop, parkour jump, bench, cab. */
   streets: { run: async (s) => {
     const p = s.page, me = await signedIn(s, { level: 4, vc: 2000 }); await g(s, `game.act({t:'leave'})`); await until(s, `game.zone.startsWith('city')`); await settle(s);
-    await p.keyboard.press('Space'); s.step('jumps and lands', (await until(s, 'game.pos.y>0.5', 4000)) && (await until(s, 'game.grounded', 4000)));
+    await p.evaluate(() => { const w = window as Any, game = w.vv.game, update = game.update; w.peak = 0; game.update = (dt: number, t: number) => { update(dt, t); w.peak = Math.max(w.peak, game.pos.y); }; }); await p.keyboard.press('Space'); s.step('jumps and lands', (await until(s, 'window.peak>0.5', 4000)) && (await until(s, 'game.grounded', 4000)), await g(s, 'window.peak'));
     await put(s, me, -6, 11, 0); s.step('Mira greets back', (await prompt(s, 'Mira')) && (await use(s), await until(s, `document.querySelector('.hud-dialog')&&!document.querySelector('.hud-dialog').hidden`))); await s.shot('1-mira');
     const j = await g<Any>(s, `game.citySpots.find(h=>h.act.t==='job'&&h.act.id==='courier')`); await put(s, me, j.x, j.z + 0.8); s.step('courier desk', await prompt(s, 'Courier')); await use(s); await settle(s, 600); await s.shot('2-job'); await p.locator('.btn.primary').first().click(); s.step('shift starts', await until(s, 'store.job?.target')); await settle(s, 800); await s.shot('3-courier');
     for (let i = 0; i < 6 && (await g(s, '!!store.job')); i++) { const t = await g<Any>(s, 'store.job.target'); await put(s, me, t.x, t.z); await prompt(s, 'Deliver'); await use(s); await settle(s, 900); } s.step('deliveries finish the shift', await until(s, '!store.job', 5000), await g(s, 'store.job'));

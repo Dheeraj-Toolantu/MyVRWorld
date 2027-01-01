@@ -7,7 +7,7 @@ Last run on 1 January 2027, on a 4-core Linux machine without a graphics card.
 | Type check and production build | Pass |
 | Rules and API tests, embedded database | 56 of 56 |
 | The same tests on PostgreSQL 16 and Redis | 56 of 56 |
-| Browser playtests in Chromium | 115 of 115 checks in 11 stories |
+| Browser playtests in Chromium | 116 of 116 checks in 11 stories |
 | `npm audit`, production packages | 0 vulnerabilities |
 
 ## Required scenarios

@@ -13,12 +13,15 @@ const KEY = 'vv.settings', subs: ((s: Settings) => void)[] = [];
 const merge = (o: Partial<Settings> | null | undefined): Settings => { const s = structuredClone(DEFAULTS) as Settings; for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) if (o && typeof o[k] === typeof DEFAULTS[k]) (s as Record<string, unknown>)[k] = k === 'keys' ? { ...DEFAULTS.keys, ...o.keys } : o[k]; return s; };
 let saved: Partial<Settings> | null = null; try { saved = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { /* corrupted: use defaults */ }
 export let settings = merge(saved);
-let timer = 0;
+let timer = 0, account = '';
+/** Names the account whose latest change has not reached the server yet, so closing the page early cannot undo it. */
+const UNSENT = 'vv.settings.unsent';
+const send = async () => { const sent = settings; try { await net.put('/me/settings', sent); if (sent === settings) localStorage.removeItem(UNSENT); } catch { /* sent again at the next start */ } };
 /** Applies at once, keeps a copy in this browser, and stores it on the account. */
 export function setSettings(p: Partial<Settings>, sync = true): void {
   settings = merge({ ...settings, ...p }); localStorage.setItem(KEY, JSON.stringify(settings)); subs.forEach((f) => f(settings));
-  clearTimeout(timer); if (sync && net.hasSession) timer = window.setTimeout(() => void net.put('/me/settings', settings).catch(() => {}), 600);
+  clearTimeout(timer); if (sync && net.hasSession) { if (account) localStorage.setItem(UNSENT, account); timer = window.setTimeout(() => void send(), 600); }
 }
 export const onSettings = (f: (s: Settings) => void) => { subs.push(f); f(settings); };
-export const adoptServer = (o: object) => { if (Object.keys(o).length) setSettings(o as Partial<Settings>, false); else setSettings({}); };
+export const adoptServer = (o: object, id: string) => { account = id; if (localStorage.getItem(UNSENT) === id) setSettings({}); else if (Object.keys(o).length) setSettings(o as Partial<Settings>, false); else setSettings({}); };
 export const keyLabel = (a: Action) => { const c = settings.keys[a]; return c.replace(/^(Key|Digit)/, '').replace('ShiftLeft', 'Shift').replace('ControlLeft', 'Ctrl').replace('Arrow', ''); };

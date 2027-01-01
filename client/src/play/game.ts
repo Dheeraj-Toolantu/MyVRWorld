@@ -67,7 +67,7 @@ export class Game {
     onSettings((s) => { this.stage.setQuality(s.quality); this.stage.camera.fov = s.fov; this.stage.camera.updateProjectionMatrix(); document.documentElement.style.setProperty('--ui', String(s.uiScale)); document.body.classList.toggle('contrast', s.contrast); document.body.classList.toggle('calm', s.reduceMotion); });
   }
   async start(): Promise<void> {
-    if (this.started) return; adoptServer(store.me.settings ?? {}); this.first = settings.firstPerson; this.started = true; this.bootCam = false; api.waypoint = store.me.waypoint; this.dressMe(); this.hudView ??= mountHud(document.getElementById('hud')!); document.getElementById('hud')!.hidden = false; this.breakAt = Date.now() + settings.breakMinutes * 60000;
+    if (this.started) return; adoptServer(store.me.settings ?? {}, store.me.id); this.first = settings.firstPerson; this.started = true; this.bootCam = false; api.waypoint = store.me.waypoint; this.dressMe(); this.hudView ??= mountHud(document.getElementById('hud')!); document.getElementById('hud')!.hidden = false; this.breakAt = Date.now() + settings.breakMinutes * 60000;
     void Promise.all((['missions', 'properties', 'vehicles', 'catalogue', 'social', 'inventory'] as const).map((k) => load(k))); await live.open(this.vr.active); if (store.me.notices?.length) ui.only('notice');
   }
   async signOut(message?: string): Promise<void> { live.close(); if (this.vr.active) this.vr.exit(); await net.logout(); this.reset(message); }
