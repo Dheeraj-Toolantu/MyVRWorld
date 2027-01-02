@@ -29,6 +29,10 @@ flowchart LR
 
 Each place is a square of 1.8 km around an origin that is part of the zone name, such as `world:18.922,72.835#1`. `shared/geo.ts` turns the same map tiles into streets, walls and water on the server, which checks every move, and in the client, which draws them. `server/world.ts` fetches tiles from OpenFreeMap, keeps them in `DATA_DIR/tiles`, and is the only part that talks to it. Visitors who pick a spot within 450 m of an occupied area join it. At the edge, players walk on into a new area.
 
+## Own face
+
+`ui/selfie.ts` runs the face tracker on a photo and turns it into a face pack: a 256-pixel picture of the face and 468 points. `gfx/face.ts` builds a mesh from it that closes onto the back of the avatar's skull. `core/faces.ts` keeps the pack on the device. If the player shares it, other clients see only a version number in the player's details and fetch the pack separately. `scripts/face-topology.mjs` writes the list of triangles.
+
 ## Principles
 
 - The client sends intent. The server checks distance, speed, level, price and ownership, then applies the change.

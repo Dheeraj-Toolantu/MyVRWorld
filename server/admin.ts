@@ -27,7 +27,7 @@ export function adminRoutes(api: FastifyInstance, { db, hub }: Ctx): void {
     return { players: await db.rows('SELECT u.id,u.display_name AS name,u.status,u.role,u.suspended_until AS "suspendedUntil",u.chat_restricted_until AS "chatRestrictedUntil",u.created_at AS "createdAt",p.level,w.earned_balance AS balance FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN wallets w ON w.user_id=u.id WHERE position(lower($1) in lower(u.display_name))>0 AND u.status<>\'deleted\' ORDER BY u.display_name LIMIT 50', [q]) };
   });
   api.post('/admin/players/:id/action', mod, async (req) => {
-    const b = z.strictObject({ action: z.enum(['warning', 'chat_restriction', 'suspension', 'ban', 'lift']), reason: z.string().trim().min(3).max(500), hours: z.number().int().min(1).max(8760).optional(), reportId: z.uuid().optional() }).parse(req.body), id = uid(req);
+    const b = z.strictObject({ action: z.enum(['warning', 'chat_restriction', 'suspension', 'ban', 'lift', 'remove_face']), reason: z.string().trim().min(3).max(500), hours: z.number().int().min(1).max(8760).optional(), reportId: z.uuid().optional() }).parse(req.body), id = uid(req);
     const target = await db.one('SELECT role FROM users WHERE id=$1', [id]);
     if (!target) throw missing('That player');
     if (id === req.user.id || (target.role !== 'player' && req.user.role !== 'admin')) throw new AppError(403, 'FORBIDDEN', 'You cannot moderate this account.');
@@ -38,6 +38,7 @@ export function adminRoutes(api: FastifyInstance, { db, hub }: Ctx): void {
       await t.exec('INSERT INTO moderation_actions(moderator_id,target_id,action,reason,report_id,expires_at) VALUES ($1,$2,$3,$4,$5,$6)', [req.user.id, id, b.action, b.reason, b.reportId ?? null, until]);
       if (b.action === 'chat_restriction') await t.exec('UPDATE users SET chat_restricted_until=$2 WHERE id=$1', [id, until]);
       if (b.action === 'suspension') await t.exec('UPDATE users SET status=\'suspended\',suspended_until=$2 WHERE id=$1', [id, until]);
+      if (b.action === 'remove_face') await t.exec('DELETE FROM player_faces WHERE user_id=$1', [id]);
       if (b.action === 'ban') await t.exec('UPDATE users SET status=\'banned\' WHERE id=$1', [id]);
       if (b.action === 'lift') await t.exec('UPDATE users SET status=\'active\',suspended_until=NULL,chat_restricted_until=NULL WHERE id=$1', [id]);
       if (b.reportId) await t.exec('UPDATE moderation_reports SET status=\'actioned\',handled_by=$2 WHERE id=$1', [b.reportId, req.user.id]);
@@ -45,7 +46,7 @@ export function adminRoutes(api: FastifyInstance, { db, hub }: Ctx): void {
     });
     await hub.refreshInfo(id);
     if (b.action === 'suspension' || b.action === 'ban') hub.kick(id, 'Your account has been restricted by moderation.');
-    else if (b.action !== 'lift') { bus.send(id, { t: 'toast', kind: 'warn', title: b.action === 'warning' ? 'A message from moderation' : 'Chat restricted', text: b.reason }); bus.send(id, { t: 'refresh', what: ['me'] }); }
+    else if (b.action !== 'lift') { bus.send(id, { t: 'toast', kind: 'warn', title: b.action === 'warning' ? 'A message from moderation' : b.action === 'remove_face' ? 'Your shared face was removed' : 'Chat restricted', text: b.reason }); bus.send(id, { t: 'refresh', what: ['me'] }); }
     return { ok: true };
   });
   api.get('/admin/appeals', mod, async () => ({ appeals: await db.rows('SELECT m.id,m.action,m.reason,m.appeal,m.expires_at AS "expiresAt",m.created_at AS at,u.display_name AS target,u.id AS "targetId" FROM moderation_actions m JOIN users u ON u.id=m.target_id WHERE m.appeal_status=\'open\' ORDER BY m.created_at') }));

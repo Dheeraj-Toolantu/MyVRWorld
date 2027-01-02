@@ -26,6 +26,14 @@ Open the phone (Tab) and choose Real World. Search for a town, tap the map, pick
 
 Map data © OpenStreetMap contributors.
 
+## Use your own face
+
+![Taking a photo and the avatar that comes out of it, shown with a drawn face](docs/images/own-face.jpg)
+
+Open the phone (Tab), choose your avatar, then **Use my face**. Take a photo with the camera or choose one. Your avatar gets a 3D face with your features and skin colour, and it works with every hair style, hat and pair of glasses.
+
+The photo is handled on your device and is never sent or kept. The face stays on your device too, until you choose to keep it on all your devices, or show it to friends or everyone. Teen accounts cannot show it to others. The camera needs `localhost` or a secure (https) address. In a headset, add your face on a computer first and choose "Only me, on all my devices".
+
 ## Play in a VR headset
 
 Headsets only allow VR on a secure address, so use the HTTPS start. Computer and headset must be on the same network.

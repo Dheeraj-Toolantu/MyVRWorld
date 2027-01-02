@@ -17,6 +17,7 @@ This is an engineering description, not legal advice. Have privacy, consumer, ch
 |---|---|---|
 | Account ID, display name, age band, password hash | Sign-in and age-appropriate settings | Until the account is deleted |
 | Avatar, progress, purchases, homes | The game itself | Until deletion. Ledger rows stay under an anonymous ID |
+| Own face: a 256-pixel picture of the face only, and its shape. Stored only if the player chooses to keep it on all devices or to share it | The player's avatar | Until the player removes it, staff remove it, or the account is deleted |
 | Direct messages | Delivery and history | Until either person's account is deleted |
 | Public and party chat | Delivery | Not stored |
 | Reports, with up to ten recent direct messages from the reported player to the reporter, and moderation decisions | Safety and appeals | No automatic deletion yet |
@@ -26,6 +27,15 @@ This is an engineering description, not legal advice. Have privacy, consumer, ch
 No email address, real name, birthday or payment data is requested. Location is asked for only when a player presses Near me in the Real World screen. The browser rounds it to about two kilometres before anything is sent. The last place visited is saved with the session, like any position in the game. Map tiles are fetched by this server, so the map provider never sees a player's address or identity. People under 13 are turned away and nothing is stored. Teens get stricter privacy. Players can export or delete their data under Profile or Privacy. Backups keep deleted data until they expire.
 
 **Recovery:** the code shown at sign-up is the only way back in without the password. Staff cannot read it.
+
+## Own face
+
+- The photo is processed in the browser by a face tracker served from this site. The photo is never sent or saved. Its maker's usage log is disconnected in `vite.config.ts`, and the page's content policy blocks it as well.
+- Everything outside the face is painted over before the result is saved. The result stays in the browser's storage unless the player chooses otherwise.
+- The server accepts only a small square JPEG and a fixed number of points. It gives a face only to people the player chose, never to someone who is blocked, and not to others for teen accounts.
+- The game asks for a picture of the player only, but it cannot prove that. Players can report a face. Staff can remove it, which also stops sharing for 30 days unless an appeal succeeds.
+- A player who has seen a face could have copied it. The sharing screen says so.
+- A face is personal data, and in some places biometric data. Get legal advice on consent and notices before opening to the public.
 
 ## Incident response
 

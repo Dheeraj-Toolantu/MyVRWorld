@@ -108,9 +108,9 @@ export class Hub {
     const id = (await loadIdentity(this.db, await verifyAccess(token))).id;
     const old = this.clients.get(id);
     if (old) { this.raw(old, { t: 'kicked', message: 'You signed in somewhere else.' }); await this.drop(old); }
-    const u = (await this.db.one('SELECT u.display_name,u.privacy_settings,u.chat_restricted_until,p.level,p.last_safe_spawn,a.appearance_json,a.equipped_item_ids FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN avatars a ON a.user_id=u.id WHERE u.id=$1', [id]))!;
+    const u = (await this.db.one('SELECT u.display_name,u.privacy_settings,u.chat_restricted_until,p.level,p.last_safe_spawn,a.appearance_json,a.equipped_item_ids,(SELECT version FROM player_faces f WHERE f.user_id=u.id AND f.audience<>\'me\') AS face FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN avatars a ON a.user_id=u.id WHERE u.id=$1', [id]))!;
     const c: Client = {
-      ws, userId: id, info: { id, name: u.display_name, level: u.level, appearance: u.appearance_json, outfit: u.equipped_item_ids, presence: 'online' }, zone: '', pose: [0, 0, 0, 0], anim: 0,
+      ws, userId: id, info: { id, name: u.display_name, level: u.level, appearance: u.appearance_json, outfit: u.equipped_item_ids, face: u.face ?? undefined, presence: 'online' }, zone: '', pose: [0, 0, 0, 0], anim: 0,
       presence: 'online', privacy: u.privacy_settings, blocked: new Set(), muted: new Set(), budget: BUDGET_CAP, lastMove: Date.now(), version: 1, known: new Map(), near: new Set(), walked: 0, strikes: 0, chatUntil: u.chat_restricted_until ? Date.parse(u.chat_restricted_until) : 0, msgs: 0, eventSec: 0, travelling: false,
     };
     await this.loadBlocks(c);
@@ -389,8 +389,8 @@ export class Hub {
   async refreshInfo(userId: string): Promise<void> {
     const c = this.clients.get(userId);
     if (!c) return;
-    const u = (await this.db.one('SELECT u.display_name,u.privacy_settings,u.chat_restricted_until,p.level,a.appearance_json,a.equipped_item_ids FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN avatars a ON a.user_id=u.id WHERE u.id=$1', [userId]))!;
-    c.info = { ...c.info, name: u.display_name, level: u.level, appearance: u.appearance_json, outfit: u.equipped_item_ids };
+    const u = (await this.db.one('SELECT u.display_name,u.privacy_settings,u.chat_restricted_until,p.level,a.appearance_json,a.equipped_item_ids,(SELECT version FROM player_faces f WHERE f.user_id=u.id AND f.audience<>\'me\') AS face FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN avatars a ON a.user_id=u.id WHERE u.id=$1', [userId]))!;
+    c.info = { ...c.info, name: u.display_name, level: u.level, appearance: u.appearance_json, outfit: u.equipped_item_ids, face: u.face ?? undefined };
     c.privacy = u.privacy_settings; c.chatUntil = u.chat_restricted_until ? Date.parse(u.chat_restricted_until) : 0;
     for (const o of this.clients.values()) o.known.delete(userId); // resend appearance to everyone nearby
   }

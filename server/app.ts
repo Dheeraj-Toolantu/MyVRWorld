@@ -13,7 +13,10 @@ import * as auth from './auth.ts';
 import { bus } from './bus.ts';
 import type { Cache } from './cache.ts';
 import { CLASSES, type ClassId } from './classes.ts';
+import { randomUUID } from 'node:crypto';
+import { FACE_IMG_MAX, FACE_PTS_CHARS, FACE_PX, jpegSize } from '../shared/face.ts';
 import * as shop from './commerce.ts';
+import { areFriends, isBlocked } from './commerce.ts';
 import { config } from './config.ts';
 import { idempotent, type Db, type Tx } from './db.ts';
 import { AppError, bad, missing } from './errors.ts';
@@ -25,7 +28,7 @@ import { validName } from './text.ts';
 export interface Ctx { db: Db; cache: Cache; hub: Hub }
 declare module 'fastify' { interface FastifyRequest { user: auth.Identity } }
 
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.wasm': 'application/wasm' };
 const ID = z.string().regex(/^[a-z0-9-]{1,60}$/);
 export const param = (r: FastifyRequest, k = 'id') => ID.parse((r.params as Record<string, string>)[k]);
 const uuidParam = (r: FastifyRequest) => z.uuid().parse((r.params as { id: string }).id);
@@ -52,7 +55,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
   // ---------------------------------------------------------- cross-cutting
   app.addHook('onRequest', async (req, reply) => {
     reply.headers({
-      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'permissions-policy': 'xr-spatial-tracking=(self), camera=(), microphone=(), geolocation=(self)',
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'permissions-policy': 'xr-spatial-tracking=(self), camera=(self), microphone=(), geolocation=(self)',
       'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
     });
     if (!req.url.startsWith('/api/')) return;
@@ -133,7 +136,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
     // -------------------------------------------------------- player
     const me = async (id: string) => {
       const u = (await db.one(`SELECT u.id,u.display_name AS name,u.role,u.age_band AS "ageBand",u.privacy_settings AS privacy,u.settings,u.chat_restricted_until AS "chatRestrictedUntil",p.level,p.xp,p.reputation,p.waypoint,
-        a.appearance_json AS appearance,a.equipped_item_ids AS outfit,a.created AS "avatarCreated",w.earned_balance AS balance FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN avatars a ON a.user_id=u.id JOIN wallets w ON w.user_id=u.id WHERE u.id=$1`, [id]))!;
+        a.appearance_json AS appearance,a.equipped_item_ids AS outfit,a.created AS "avatarCreated",w.earned_balance AS balance,(SELECT jsonb_build_object('audience',audience) FROM player_faces f WHERE f.user_id=u.id) AS face FROM users u JOIN player_profiles p ON p.user_id=u.id JOIN avatars a ON a.user_id=u.id JOIN wallets w ON w.user_id=u.id WHERE u.id=$1`, [id]))!;
       const notices = await db.rows('SELECT id,action,reason,expires_at AS "expiresAt",appeal_status AS "appealStatus",created_at AS "createdAt" FROM moderation_actions WHERE target_id=$1 AND NOT acknowledged AND action<>\'lift\' ORDER BY created_at DESC LIMIT 5', [id]);
       return { ...u, notices };
     };
@@ -151,6 +154,25 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
       await db.exec('UPDATE avatars SET appearance_json=$2, created=true WHERE user_id=$1', [req.user.id, JSON.stringify(b)]);
       await hub.refreshInfo(req.user.id);
       return { appearance: b };
+    });
+    // a face made from the player's own photo, stored only when they ask for it
+    api.get('/me/face', async (req) => { const f = await db.one('SELECT pack,audience FROM player_faces WHERE user_id=$1', [req.user.id]); if (!f) throw missing('Your face'); return f; });
+    api.put('/me/face', async (req) => {
+      const b = z.strictObject({ audience: z.enum(['me', 'friends', 'everyone']), pack: z.strictObject({ v: z.literal(1), img: z.string().max(FACE_IMG_MAX).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/), pts: z.string().length(FACE_PTS_CHARS).regex(/^[A-Za-z0-9+/]+$/), skin: z.string().regex(/^#[0-9a-f]{6}$/) }) }).parse(req.body);
+      const size = jpegSize(Buffer.from(b.pack.img.slice(b.pack.img.indexOf(',') + 1), 'base64')); if (!size || size[0] !== FACE_PX || size[1] !== FACE_PX) throw bad('BAD_PICTURE', 'That picture cannot be used.');
+      if ((await cache.hit(`face:${req.user.id}`, 3600)) > 20 * config.rateScale) throw new AppError(429, 'RATE_LIMITED', 'You have changed this many times. Please try again later.');
+      if (b.audience !== 'me') {
+        if ((await db.one('SELECT age_band FROM users WHERE id=$1', [req.user.id]))!.age_band === 'teen') throw bad('TEEN_PRIVACY', 'On a teen account, your own face stays visible to you only.');
+        if (await db.one("SELECT 1 AS x FROM moderation_actions WHERE target_id=$1 AND action='remove_face' AND appeal_status IS DISTINCT FROM 'overturned' AND created_at>now()-interval '30 days'", [req.user.id])) throw bad('FACE_REMOVED', 'Moderation removed a face you shared. You can share one again after 30 days, or appeal.');
+      }
+      await db.exec('INSERT INTO player_faces(user_id,pack,audience,version) VALUES ($1,$2,$3,$4) ON CONFLICT (user_id) DO UPDATE SET pack=$2,audience=$3,version=$4,updated_at=now()', [req.user.id, JSON.stringify(b.pack), b.audience, randomUUID().slice(0, 8)]);
+      await hub.refreshInfo(req.user.id); return { audience: b.audience };
+    });
+    api.delete('/me/face', async (req) => { await db.exec('DELETE FROM player_faces WHERE user_id=$1', [req.user.id]); await hub.refreshInfo(req.user.id); return { ok: true }; });
+    api.get('/players/:id/face', async (req) => {
+      const id = uuidParam(req), f = await db.one('SELECT pack,audience FROM player_faces WHERE user_id=$1', [id]), mine = id === req.user.id;
+      if (!f || (!mine && (f.audience === 'me' || await isBlocked(db, req.user.id, id) || (f.audience === 'friends' && !(await areFriends(db, req.user.id, id)))))) throw missing('That face');
+      return { pack: f.pack };
     });
     api.put('/me/privacy', async (req) => {
       const b = z.strictObject({ presence: z.enum(['everyone', 'friends', 'nobody']), dm: z.enum(['everyone', 'friends', 'nobody']), friendRequests: z.enum(['everyone', 'nobody']), publicChat: z.boolean(), showAchievements: z.boolean() }).parse(req.body);
@@ -181,7 +203,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
     api.post('/me/appeal', async (req) => appeal(db, req.user.id, z.object({ message: z.string().trim().min(10).max(1000) }).parse(req.body).message));
     api.get('/me/export', async (req) => {
       const q = (sql: string) => db.rows(sql, [req.user.id]);
-      return { exportedAt: new Date().toISOString(), account: (await q('SELECT account_id,display_name,age_band,privacy_settings,settings,created_at FROM users WHERE id=$1'))[0], profile: (await q('SELECT * FROM player_profiles WHERE user_id=$1'))[0], inventory: await q('SELECT catalogue_item_id,acquired_at FROM inventory_items WHERE user_id=$1'), ledger: await q('SELECT amount_delta,reason,reference_id,created_at FROM ledger_entries WHERE user_id=$1 ORDER BY id'), properties: await q('SELECT property_id,acquired_at FROM property_ownerships WHERE owner_id=$1'), messagesSent: await q('SELECT to_id,body,created_at FROM direct_messages WHERE from_id=$1'), blocked: await q('SELECT target_id,kind FROM blocks WHERE user_id=$1') };
+      return { exportedAt: new Date().toISOString(), account: (await q('SELECT account_id,display_name,age_band,privacy_settings,settings,created_at FROM users WHERE id=$1'))[0], profile: (await q('SELECT * FROM player_profiles WHERE user_id=$1'))[0], face: (await q('SELECT pack,audience,updated_at FROM player_faces WHERE user_id=$1'))[0] ?? null, inventory: await q('SELECT catalogue_item_id,acquired_at FROM inventory_items WHERE user_id=$1'), ledger: await q('SELECT amount_delta,reason,reference_id,created_at FROM ledger_entries WHERE user_id=$1 ORDER BY id'), properties: await q('SELECT property_id,acquired_at FROM property_ownerships WHERE owner_id=$1'), messagesSent: await q('SELECT to_id,body,created_at FROM direct_messages WHERE from_id=$1'), blocked: await q('SELECT target_id,kind FROM blocks WHERE user_id=$1') };
     });
     api.delete('/me', async (req) => {
       const b = z.object({ confirm: z.literal('DELETE') }).parse(req.body);
@@ -333,6 +355,7 @@ async function eraseAccount(db: Db, id: string): Promise<void> {
     const ids = [...held.map((r) => r.property_id), ...leased.filter((r) => r.asset_type === 'property').map((r) => r.asset_id)];
     await t.exec('DELETE FROM property_layouts WHERE property_id=ANY($1::text[])', [ids]);
     await t.exec('UPDATE properties SET status=CASE WHEN starter THEN \'held\' ELSE \'available\' END, name=CASE WHEN starter THEN \'Empty apartment\' ELSE name END, building=CASE WHEN property_type=\'land_plot\' THEN NULL ELSE building END, shell=CASE WHEN property_type=\'land_plot\' THEN NULL ELSE shell END, visitor_policy=\'private\' WHERE id=ANY($1::text[])', [ids]);
+    await t.exec('DELETE FROM player_faces WHERE user_id=$1', [id]);
     await t.exec('DELETE FROM vehicles WHERE owner_id=$1', [id]);
     for (const [table, where] of [['direct_messages', 'from_id=$1 OR to_id=$1'], ['friendships', 'requester_id=$1 OR recipient_id=$1'], ['friend_favourites', 'user_id=$1 OR friend_id=$1'], ['blocks', 'user_id=$1 OR target_id=$1'], ['invitations', 'from_id=$1 OR to_id=$1'], ['sessions', 'user_id=$1'], ['inventory_items', 'user_id=$1'], ['mission_progress', 'user_id=$1'], ['player_stats', 'user_id=$1'], ['discoveries', 'user_id=$1'], ['achievements', 'user_id=$1'], ['idempotency_keys', 'user_id=$1']]) await t.exec(`DELETE FROM ${table} WHERE ${where}`, [id]);
     await t.exec('UPDATE users SET status=\'deleted\', account_id=\'deleted-\'||id, display_name=\'Former resident \'||left(id::text,8), password_hash=\'\', recovery_hash=\'\', settings=\'{}\', privacy_settings=\'{}\' WHERE id=$1', [id]);

@@ -17,6 +17,7 @@ import { furnitureMeta } from '../gfx/furniture.ts';
 import { buildHome, buildInterior, npcAvatar, type Act, type Hot, type Room } from '../gfx/interiors.ts';
 import { makeMaterials, pending } from '../gfx/kit.ts';
 import type { Stage } from '../gfx/stage.ts';
+import { myFace } from '../core/faces.ts';
 import { hud, mountHud, say } from '../ui/hud.ts';
 import { route } from '../ui/map.ts';
 import { plotGhost } from '../ui/screens.ts';
@@ -265,6 +266,6 @@ export class Game {
     const yaw = this.vr.active ? this.vr.yaw : this.camYaw; if (isWorldZone(this.zone)) return { x: this.pos.x, z: this.pos.z, yaw }; if (this.space.city) { this.lastCity = { x: this.pos.x, z: this.pos.z }; return { x: this.pos.x, z: this.pos.z, yaw }; }
     const id = this.zone.slice(this.zone.indexOf(':') + 1), p = store.properties?.find((q) => q.id === id), b = this.zone.startsWith('in:') ? BUILDING.get(INTERIORS[id]?.building) : p?.building?.id ? BUILDING.get(p.building.id) : undefined; if (b) { const d = doorOf(b); return { x: d.x, z: d.z, yaw }; } return { ...this.lastCity, yaw };
   }
-  private dressMe(): void { if (store.me?.appearance) this.me.dress(store.me.appearance, store.me.outfit); }
+  private dressMe(): void { if (store.me?.appearance) this.me.dress(store.me.appearance, store.me.outfit, false, myFace()); }
 }
 void HOME_SHELLS;

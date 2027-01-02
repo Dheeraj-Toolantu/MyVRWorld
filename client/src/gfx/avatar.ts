@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CATALOGUE_SEED, EYE_COLORS, HAIR_COLORS, SKIN_TONES, type Appearance, type Slot } from '../../../shared/catalogue.ts';
+import type { FacePack } from '../../../shared/face.ts';
+import { faceOf, type Face, type FaceInfo } from './face.ts';
 import type { VrPose } from '../../../shared/protocol.ts';
 
 /** Bones in rest pose: arms hang straight down and the figure faces -z. [parent, x, y, z] in parent space. */
@@ -13,6 +15,7 @@ type Bone = keyof typeof RIG;
 const NAMES = Object.keys(RIG) as Bone[], INDEX = Object.fromEntries(NAMES.map((n, i) => [n, i])) as Record<Bone, number>;
 const REST = {} as Record<Bone, THREE.Vector3>;
 for (const n of NAMES) { const [p, x, y, z] = RIG[n]; REST[n] = new THREE.Vector3(x, y, z).add(p ? REST[p as Bone] : new THREE.Vector3()); }
+/** Skin is matched to the photo when a player wears their own face. */
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 const LOOK = new Map(CATALOGUE_SEED.map((c) => [c.id, { asset: c.asset, color: (c.meta.color as string) ?? '#888', accent: (c.meta.accent as string) ?? '#fff' }]));
 
@@ -64,8 +67,8 @@ class Sculpt {
 const ball = (r: number, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
 const dark = (c: string, k = 0.8) => `#${new THREE.Color(c).multiplyScalar(k).getHexString()}`;
 
-function sculpt(ap: Appearance, outfit: Partial<Record<Slot, string>>, dummy = false): THREE.BufferGeometry {
-  const s = new Sculpt(), skin = dummy ? '#d8d2c8' : SKIN_TONES[ap.skin], hair = HAIR_COLORS[ap.hairColor], look = (k: Slot) => (outfit[k] ? LOOK.get(outfit[k]!) : undefined);
+function sculpt(ap: Appearance, outfit: Partial<Record<Slot, string>>, dummy = false, face?: FaceInfo): THREE.BufferGeometry {
+  const s = new Sculpt(), skin = face?.skin ?? (dummy ? '#d8d2c8' : SKIN_TONES[ap.skin]), hair = HAIR_COLORS[ap.hairColor], look = (k: Slot) => (outfit[k] ? LOOK.get(outfit[k]!) : undefined);
   const g = [0.92, 1, 1.1, 1.22][ap.body], belly = [0, 0, 0.005, 0.045][ap.body], waist = { straight: 1.02, neutral: 0.97, curved: 0.88 }[ap.outline], hip = { straight: 0.96, neutral: 1, curved: 1.07 }[ap.outline], sh = { straight: 1.05, neutral: 1, curved: 0.94 }[ap.outline];
   const top = look('top') ?? { asset: 'tee', color: '#8899aa', accent: '#fff' }, bottom = look('bottom'), dress = top.asset === 'dress', coat = look('outerwear'), shoe = look('footwear') ?? { asset: 'sneaker', color: '#eee', accent: '#999' };
   const stripes = top.asset === 'tee-stripe';
@@ -150,11 +153,11 @@ function sculpt(ap: Appearance, outfit: Partial<Record<Slot, string>>, dummy = f
   // --- head
   const H = (geo: THREE.BufferGeometry, c: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sc: [number, number, number] = [1, 1, 1]) => s.put(geo, 'head', c, x, y, z, rx, ry, rz, sc);
   const skull = ball(0.118, 28, 22), sp = skull.attributes.position;
-  for (let i = 0; i < sp.count; i++) { const y = sp.getY(i), z = sp.getZ(i), t = Math.max(0, -y / 0.118); sp.setXYZ(i, sp.getX(i) * (0.94 - t * t * 0.27), y * 1.16, z * (1 - t * 0.1) - t * t * 0.012); } skull.computeVertexNormals();
+  for (let i = 0; i < sp.count; i++) { const y = sp.getY(i), z = sp.getZ(i), t = Math.max(0, -y / 0.118); sp.setXYZ(i, sp.getX(i) * (0.94 - t * t * 0.27), y * 1.16, z * (1 - t * 0.1) - t * t * 0.012); if (face) { const a = THREE.MathUtils.smoothstep(-z, -0.03, 0.02); sp.setXYZ(i, sp.getX(i) * (1 - a * 0.3), sp.getY(i) * (1 - a * (y < 0 ? 0.34 : 0.1)), sp.getZ(i) * (1 - a * 0.55)); } } skull.computeVertexNormals();
   H(skull, skin, 0, 0.125, 0);
   for (const k of [-1, 1]) H(ball(0.022, 10, 8), skin, k * 0.109, 0.115, 0.008, 0, 0, k * 0.15, [0.5, 1.15, 0.85]);
-  H(ball(0.0155, 10, 8), dark(skin, 0.95), 0, 0.098, -0.119, 0.2, 0, 0, [0.95, 1.15, 1.05]);
-  if (!dummy) {
+  if (!face) H(ball(0.0155, 10, 8), dark(skin, 0.95), 0, 0.098, -0.119, 0.2, 0, 0, [0.95, 1.15, 1.05]);
+  if (!dummy && !face) {
   const f = [{ brow: 0, mouth: 0.022, arc: 2.0, eye: 1 }, { brow: -0.12, mouth: 0.028, arc: 2.6, eye: 1.1 }, { brow: 0.2, mouth: 0.024, arc: 1.5, eye: 0.95 }, { brow: -0.22, mouth: 0.02, arc: 1.9, eye: 1.06 }][ap.face];
   for (const k of [-1, 1]) {
     const E = (geo: THREE.BufferGeometry, c: string, x: number, y: number, z: number, sc: [number, number, number] = [1, 1, 1]) => s.put(geo, 'eyes', c, k * 0.0405 + x, y, z, 0, k * -0.2, 0, sc);
@@ -185,8 +188,8 @@ function sculpt(ap: Appearance, outfit: Partial<Record<Slot, string>>, dummy = f
     if (hat.asset === 'beanie') { H(new THREE.SphereGeometry(0.14, 26, 14, 0, Math.PI * 2, 0, 1.5), hat.color, 0, 0.142, 0.012, 0.2, 0, 0, [0.97, 1.14, 1.05]); H(new THREE.TorusGeometry(0.13, 0.019, 10, 28), dark(hat.color, 0.85), 0, 0.158, 0.006, Math.PI / 2 + 0.2, 0, 0, [0.98, 1.06, 1.3]); }
     if (hat.asset === 'sunhat') { H(new THREE.SphereGeometry(0.139, 24, 10, 0, Math.PI * 2, 0, 1.4), hat.color, 0, 0.16, 0.006, 0.08, 0, 0, [1, 0.95, 1.05]); H(new THREE.CylinderGeometry(0.14, 0.27, 0.035, 36, 1, true), hat.color, 0, 0.17, 0.004, 0.08); H(new THREE.CylinderGeometry(0.265, 0.14, 0.035, 36, 1, true), dark(hat.color, 0.7), 0, 0.168, 0.004, 0.08 + Math.PI); H(new THREE.TorusGeometry(0.138, 0.012, 8, 28), hat.accent, 0, 0.192, 0.005, Math.PI / 2 + 0.08); }
   }
-  const eye = look('eyewear');
-  if (eye) for (const k of [-1, 1]) { const sh2 = eye.asset === 'shades'; H(new THREE.TorusGeometry(0.0285, 0.0036, 6, 22), eye.color, k * 0.041, 0.126, -0.1265, 0, k * -0.16, 0, [1.08, sh2 ? 0.85 : 1, 1]); H(new THREE.CapsuleGeometry(0.0026, 0.1, 3, 6), eye.color, k * 0.1, 0.132, -0.07, Math.PI / 2, k * 0.17); if (sh2) H(new THREE.CircleGeometry(0.0285, 20), eye.accent, k * 0.041, 0.126, -0.128, 0, Math.PI - k * 0.16, 0, [1.08, 0.85, 1]); if (k === 1) H(new THREE.CapsuleGeometry(0.0026, 0.02, 3, 6), eye.color, 0, 0.132, -0.13, 0, 0, Math.PI / 2); }
+  const eye = look('eyewear'), ez = face ? face.bridge + 0.112 : 0;
+  if (eye) for (const k of [-1, 1]) { const sh2 = eye.asset === 'shades'; H(new THREE.TorusGeometry(0.0285, 0.0036, 6, 22), eye.color, k * 0.041, 0.126, -0.1265 + ez, 0, k * -0.16, 0, [1.08, sh2 ? 0.85 : 1, 1]); H(new THREE.CapsuleGeometry(0.0026, 0.1, 3, 6), eye.color, k * 0.1, 0.132, -0.07, Math.PI / 2, k * 0.17); if (sh2) H(new THREE.CircleGeometry(0.0285, 20), eye.accent, k * 0.041, 0.126, -0.128 + ez, 0, Math.PI - k * 0.16, 0, [1.08, 0.85, 1]); if (k === 1) H(new THREE.CapsuleGeometry(0.0026, 0.02, 3, 6), eye.color, 0, 0.132, -0.13 + ez, 0, 0, Math.PI / 2); }
   return s.build();
 }
 
@@ -197,25 +200,26 @@ const V = THREE.Vector3, Q = THREE.Quaternion, DOWN = new V(0, -1, 0);
 /** A single skinned mesh per person: one draw call, procedurally animated. */
 export class Avatar {
   group = new THREE.Group();
-  private mesh?: THREE.SkinnedMesh; private bones: Record<Bone, THREE.Bone>; private skeleton: THREE.Skeleton; private key = ''; private phase = Math.random() * 6; private t = Math.random() * 20; private blink = 2; private run = 0; private emoteT = 0; private emote?: string; private scale = 1;
+  private mesh?: THREE.SkinnedMesh; private face?: { f: Face; mesh: THREE.Mesh }; private bones: Record<Bone, THREE.Bone>; private skeleton: THREE.Skeleton; private key = ''; private phase = Math.random() * 6; private t = Math.random() * 20; private blink = 2; private run = 0; private emoteT = 0; private emote?: string; private scale = 1;
   constructor() {
     this.bones = Object.fromEntries(NAMES.map((n) => { const b = new THREE.Bone(); b.position.set(RIG[n][1], RIG[n][2], RIG[n][3]); return [n, b]; })) as never;
     for (const n of NAMES) { const p = RIG[n][0]; if (p) this.bones[p as Bone].add(this.bones[n]); }
     this.skeleton = new THREE.Skeleton(NAMES.map((n) => this.bones[n]), NAMES.map((n) => new THREE.Matrix4().makeTranslation(-REST[n].x, -REST[n].y, -REST[n].z)));
     this.group.add(this.bones.hips);
   }
-  dress(ap: Appearance, outfit: Partial<Record<Slot, string>>, dummy = false): void {
-    const key = JSON.stringify([ap, Object.entries(outfit).sort(), dummy]);
-    if (key === this.key) return;
+  dress(ap: Appearance, outfit: Partial<Record<Slot, string>>, dummy = false, pack?: FacePack | null): void {
+    const f = pack ? faceOf(pack) : undefined, key = JSON.stringify([ap, Object.entries(outfit).sort(), dummy, f?.info]);
+    if (key === this.key && f === this.face?.f) return;
     this.release(); this.key = key;
     let e = cache.get(key);
-    if (!e) { e = { geo: sculpt(ap, outfit, dummy), refs: 0 }; cache.set(key, e); }
+    if (!e) { e = { geo: sculpt(ap, outfit, dummy, f?.info), refs: 0 }; cache.set(key, e); }
     e.refs++;
     this.mesh = new THREE.SkinnedMesh(e.geo, material); this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.userData.shared = true;
     this.mesh.bind(this.skeleton, new THREE.Matrix4()); this.group.add(this.mesh);
+    if (f) { this.face = { f, mesh: f.mesh() }; this.bones.head.add(this.face.mesh); }
     this.scale = [0.94, 1, 1.05][ap.height]; this.group.scale.setScalar(this.scale);
   }
-  private release(): void { const e = cache.get(this.key); if (this.mesh) { this.group.remove(this.mesh); this.mesh = undefined; } if (e && --e.refs <= 0) { e.geo.dispose(); cache.delete(this.key); } this.key = ''; }
+  private release(): void { this.face?.mesh.removeFromParent(); this.face?.f.release(); this.face = undefined; const e = cache.get(this.key); if (this.mesh) { this.group.remove(this.mesh); this.mesh = undefined; } if (e && --e.refs <= 0) { e.geo.dispose(); cache.delete(this.key); } this.key = ''; }
   dispose(): void { this.release(); this.skeleton.dispose(); this.group.removeFromParent(); }
   get headHeight(): number { return 1.68 * this.scale; }
   play(e: string): void { this.emote = e; this.emoteT = 0; }
@@ -236,7 +240,7 @@ export class Avatar {
     if (m.carry) { set('armL', 0.75, 0, 0.1); set('armR', 0.75, 0, -0.1); set('foreL', 0.85); set('foreR', 0.85); }
     if (m.emote) { if (m.emote !== this.emote) this.play(m.emote); } 
     if (this.emote && moving < 0.3 && !m.sit) this.pose(this.emote, this.emoteT); else if (moving >= 0.3) this.emote = undefined;
-    this.blink -= dt; b.eyes.scale.y = this.blink < 0.12 ? 0.12 : 1; if (this.blink < 0) this.blink = 2 + Math.random() * 4;
+    this.blink -= dt; b.eyes.scale.y = this.blink < 0.12 ? 0.12 : 1; if (this.face) this.face.mesh.morphTargetInfluences![0] = this.blink < 0.14 ? Math.min(1, 1.5 - Math.abs(this.blink - 0.07) * 20) : 0; if (this.blink < 0) this.blink = 2 + Math.random() * 4;
     if (m.vr) this.track(m.vr, m.sit);
   }
   private pose(e: string, t: number): void {
