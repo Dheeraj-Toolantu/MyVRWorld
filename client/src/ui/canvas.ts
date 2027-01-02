@@ -1,7 +1,7 @@
 import { drawPreview, thumb } from '../gfx/thumbs.ts';
 import { drawIcon } from './icons.ts';
 import { ui } from './ui.ts';
-import type { Btn, Card, W } from './widgets.ts';
+import type { Btn, Card, Post, W } from './widgets.ts';
 
 export const PW = 1024, PH = 1180;
 const INK = '#14212b', PAPER = '#f7f4ec', TEAL = '#1f7a78', AMBER = '#f2b632', RED = '#b93c26', HEAD = 110, PAD = 36;
@@ -42,6 +42,18 @@ export class PanelUi {
     measure(true, tall ? y + (hasPic ? icon + 20 : 14) : y + 16); if (c.badge && !tall) { g.font = font(23, 650); const bw = Math.min(200, g.measureText(c.badge).width + 30); this.rr(x + w - bw - 16, y + 16, bw, 40, 20, c.tone === 'good' ? '#d9efe2' : '#f6e6bd'); g.fillStyle = INK; g.textAlign = 'center'; g.fillText(c.badge, x + w - 16 - bw / 2, y + 44, bw - 16); }
     if (c.on) this.hits.push({ x, y, w, h: head, on: () => c.on!() }); if (c.actions?.length) this.buttons(c.actions, x + 20, y + head, w - 40); return H;
   }
+  private shots = new Map<string, HTMLImageElement>(); private films = new Map<string, HTMLVideoElement>();
+  private post(w: Post, x: number, y: number, W2: number): number {
+    const g = this.g, pw = W2 - 40, k = Math.min(pw / w.w, 640 / w.h), iw = w.w * k, ih = w.h * k, tx = x + 30, tw = W2 - 60; let im: CanvasImageSource | undefined; if (typeof w.photo !== 'string') im = w.photo; else { let i = this.shots.get(w.photo); if (!i) { if (this.shots.size > 40) this.shots.clear(); i = new Image(); i.onload = () => { this.dirty = true; }; i.src = w.photo; this.shots.set(w.photo, i); } if (i.complete && i.naturalWidth) im = i; }
+    const film = w.video ? this.films.get(w.video) : undefined, seen = y < PH && y + ih > HEAD; if (film && !film.paused) { if (seen) this.live = true; else film.pause(); } if (film && film.readyState > 1) im = film;
+    const words = (d: boolean, y0: number) => { let q = y0; if (w.text) q += this.text(w.text, tx, q, tw, 31, INK, 600, false, d) + 8; if (w.by) q += this.text(w.by, tx, q, tw - (w.badge ? 190 : 0), 27, INK, 650, false, d); if (w.sub) q += this.text(w.sub, tx, q, tw, 24, '#4b565c', 500, false, d); return q - y0; };
+    const th = words(false, 0), keep = this.hits.length, ah = w.actions?.length ? this.buttons(w.actions, x + 20, -99999, pw) + 18 : 0; this.hits.length = keep; const H = ih + 20 + (th ? th + 26 : 20) + ah, on = (w.on || w.video) && this.over(x, y, W2, ih + 20);
+    this.rr(x, y, W2, H, 14, '#ffffff', on ? AMBER : '#dcd7c9', on ? 6 : 2); g.fillStyle = '#1b242a'; g.fillRect(x + 20, y + 20, pw, ih); if (im) g.drawImage(im, x + 20 + (pw - iw) / 2, y + 20, iw, ih);
+    if (w.video && (!film || film.paused)) { const cx = x + W2 / 2, cy = y + 20 + ih / 2; g.beginPath(); g.arc(cx, cy, 58, 0, 7); g.fillStyle = 'rgba(20,33,43,.75)'; g.fill(); g.beginPath(); g.moveTo(cx - 18, cy - 28); g.lineTo(cx + 32, cy); g.lineTo(cx - 18, cy + 28); g.fillStyle = '#fff'; g.fill(); }
+    words(true, y + ih + 34); if (w.badge && w.by) { g.font = font(23, 650); g.textAlign = 'right'; g.fillStyle = '#8a5a00'; g.fillText(w.badge, x + W2 - 30, y + H - ah - 22, 200); }
+    if (w.video) this.hits.push({ x, y, w: W2, h: ih + 20, on: () => { let f = this.films.get(w.video!); if (!f) { f = document.createElement('video'); f.playsInline = true; f.loop = true; f.src = w.video!; this.films.set(w.video!, f); } if (f.paused) { for (const o of this.films.values()) o.pause(); void f.play().catch(() => {}); } else f.pause(); this.dirty = true; } }); else if (w.on) this.hits.push({ x, y, w: W2, h: ih + 20, on: w.on });
+    if (ah) this.buttons(w.actions!, x + 20, y + H - ah, pw); return H;
+  }
   private widget(w: W, x: number, y: number, W2: number): number {
     const g = this.g;
     switch (w.k) {
@@ -58,6 +70,7 @@ export class PanelUi {
       case 'swatches': { let cy = y + this.text(`${w.label}: ${w.names?.[w.value] ?? w.value + 1}`, x, y, W2, 26, '#4b565c', 600) + 8, cx = x; w.colors.forEach((c, i) => { if (cx + 72 > x + W2) { cx = x; cy += 84; } this.rr(cx, cy, 68, 68, 34, c, i === w.value ? INK : this.over(cx, cy, 68, 68) ? AMBER : '#c9c4b5', i === w.value ? 8 : 4); this.hits.push({ x: cx, y: cy, w: 68, h: 68, on: () => w.on(i) }); cx += 82; }); return cy + 72 - y; }
       case 'canvas': { const k = 1.35, h = w.h * k; g.save(); g.beginPath(); g.roundRect(x, y, W2, h, 20); g.clip(); g.translate(x, y); g.scale(k, k); w.draw(g, W2 / k, w.h); g.restore(); if (w.click) this.hits.push({ x, y, w: W2, h, on: (u, v) => w.click!(u, v) }); return h; }
       case 'preview': { const h = 420; this.rr(x, y, W2, h, 20, '#dfe7e4'); if (y < PH && y + h > HEAD) { this.live = true; drawPreview(w.spec, this.yaw, { g, x: x + (W2 - h) / 2, y, w: h, h }, 0.1); } return h; }
+      case 'post': return this.post(w, x, y, W2);
       case 'loading': return this.text(w.text, x, y + 30, W2, 30, '#5c6468') + 40;
       case 'log': { let cy = y; for (const m of w.items.slice(-8)) { const s = m.who ? `${m.who}: ${m.text}` : m.text, h = this.text(s, 0, 0, W2 - 40, 28, INK, 500, false, false) + 24; this.rr(x, cy, W2, h, 16, m.mine ? '#d5e8e6' : '#ffffff'); this.text(s, x + 20, cy + 8, W2 - 40, 28); if (m.on) this.hits.push({ x, y: cy, w: W2, h, on: () => m.on!() }); cy += h + 8; } return cy - y; }
     }
@@ -70,7 +83,7 @@ export class PanelUi {
   }
   /** Returns true when the texture needs uploading. */
   paint(): boolean {
-    if (!this.dirty && !this.live) return false; this.dirty = false; if (this.live) this.yaw += 0.05; this.live = false; const s = ui.current(), g = this.g; if (!s) return false; const key = `${ui.stack.length}:${ui.top!.id}:${ui.top!.arg}`; if (key !== this.key) { this.key = key; this.scroll = 0; this.typing = null; }
+    if (!this.dirty && !this.live) return false; this.dirty = false; if (this.live) this.yaw += 0.05; this.live = false; const s = ui.current(), g = this.g; if (!s) { for (const f of this.films.values()) f.pause(); return false; } const key = `${ui.stack.length}:${ui.top!.id}:${ui.top!.arg}`; if (key !== this.key) { this.key = key; for (const f of this.films.values()) f.pause(); this.scroll = 0; this.typing = null; }
     this.hits = []; g.fillStyle = PAPER; g.fillRect(0, 0, PW, PH); let y = HEAD + 24 - this.scroll; if (this.typing) { const t = s.body.find((w) => w.k === 'input' && w.id === this.typing!.id) as typeof this.typing | undefined; if (t) this.typing = t; else this.typing = null; }
     for (const w of s.body) y += this.widget(w, PAD, y, PW - PAD * 2) + 20; this.height = y + this.scroll - HEAD + 20;
     g.fillStyle = INK; g.fillRect(0, 0, PW, HEAD); const back = !s.fixed && ui.stack.length > 1; g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = font(42, 700, true); g.fillText(s.title, back ? 120 : PAD, s.sub ? 52 : 68, PW - 260); if (s.sub) { g.font = font(26); g.fillStyle = '#d5dde0'; g.fillText(s.sub, back ? 120 : PAD, 90, PW - 260); }

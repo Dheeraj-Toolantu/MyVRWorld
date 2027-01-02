@@ -24,6 +24,8 @@ Real World: a second place to play beside Beacon City. Players choose any spot o
 
 Own face: a player can give their avatar their own face from a camera photo. It is not in the document.
 
+Moments: players share photos and short videos with everyone, friends or nobody, and can leave them at a spot in the world. It is not in the document.
+
 ## Deviations
 
 | Document | Built | Reason |
@@ -31,7 +33,7 @@ Own face: a player can give their avatar their own face from a camera photo. It 
 | Unreal Engine 5 client | TypeScript and Three.js, WebXR for VR | Unreal could not be installed, built or tested where this was made. The project owner chose the WebXR version. Graphics fidelity is lower than Unreal can reach. The server, rules, data and API do not depend on the client |
 | Unreal dedicated server | Node.js realtime server over WebSocket | Follows from the client choice. Movement uses reliable, ordered delivery where the document prefers unreliable. On lossy networks this can cause short stalls |
 | Managed identity (Cognito) | Built-in accounts with scrypt password hashing, rotating sessions and a recovery code | Avoids a paid service without review. There is no email, so the recovery code is the only way back in |
-| S3 object storage | Not used | The only thing players can upload is the face of their own avatar, at most 55 KB, kept in the database |
+| S3 object storage | Not used | Shared photos and videos are files in `DATA_DIR/media`, which is enough for one server. Faces are in the database |
 | Separate services | One process with separate modules | Simpler to run at prototype scale. See ARCHITECTURE for the limit this sets |
 | Distributed tracing | Structured logs, metrics and crash reports | One process has little to trace |
 | Ambient traffic and pedestrians | Drawn by each client, not shared | Decoration only. Other players' cars and cabs are shared |

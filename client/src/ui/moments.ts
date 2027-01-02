@@ -1,0 +1,59 @@
+import { CAPTION_MAX, COMMENT_MAX, REACTION_FACE, REACTIONS, dayOf, themeOf, type Moment, type MomentAudience } from '../../../shared/moments.ts';
+import { play } from '../core/audio.ts';
+import { LOOKS, feed, fetchMoment, forgetFeeds, looked, moment, more, react, readFile, remove, setAudience, share, type Draft } from '../core/moments.ts';
+import { ApiError, live, net } from '../core/net.ts';
+import { changed, load, store } from '../core/store.ts';
+import { game } from '../play/api.ts';
+import { screens, ui } from './ui.ts';
+import { ago, btn, card, h, p, row, type Post, type W } from './widgets.ts';
+
+type Any = any; // eslint-disable-line
+const WHO: Record<MomentAudience, string> = { everyone: 'Everyone', friends: 'Friends', me: 'Only me' }, teen = () => store.me?.ageBand === 'teen', outdoors = () => game.zone.startsWith('city') || (game.zone.startsWith('world:') && !!game.geo);
+const reactions = (m: Moment) => REACTIONS.map((k) => btn(`${REACTION_FACE[k][0]}${m.counts[k] ? ` ${m.counts[k]}` : ''}`, () => { play('click'); void ui.run(`react-${m.id}`, () => react(m, k)); }, { name: `${REACTION_FACE[k][1]}, ${m.counts[k] ?? 0}`, kind: m.my === k ? 'primary' : 'plain', id: `re-${m.id}-${k}` }));
+const post = (m: Moment, full = false): Post => ({ k: 'post', photo: m.photo, video: m.video, w: m.w, h: m.h, alt: m.caption || `${m.kind === 'video' ? 'Video' : 'Photo'} by ${m.by.name}`, text: m.caption || undefined, by: m.mine ? 'You' : m.by.name, sub: [ago(m.at), m.place, m.theme].filter(Boolean).join(', '), badge: m.held ? 'Under review' : m.mine ? WHO[m.audience] : m.audience === 'friends' ? 'Friends' : undefined, on: full ? undefined : () => ui.open('moment', m.id), actions: [...reactions(m), ...(full ? [] : [btn(m.comments ? `${m.comments} comment${m.comments === 1 ? '' : 's'}` : 'Comment', () => ui.open('moment', m.id), { icon: 'chat', id: `co-${m.id}` })])] });
+const list = (key: string, empty: string): W[] => { const f = feed(key); return [...f.list.map((m) => post(m)), ...(f.error ? [p(f.error, 'warn'), btn('Try again', () => void more(key))] : f.busy ? [{ k: 'loading', text: 'Loading moments…' } as W] : f.more ? [btn('Show more', () => void more(key))] : f.list.length ? [] : [p(empty)])]; };
+const NONE: Record<string, string> = { everyone: 'Nobody has shared anything yet. Be the first!', friends: 'Nothing from your friends yet. Share something and get them started.', mine: 'You have not shared anything yet. A selfie in the city is a good start.', theme: 'No pictures for today’s theme yet.' };
+
+screens.moments = (user) => {
+  if (user) { const f = feed(`user:${user}`), name = f.list[0]?.by.name; return { title: name ? `Moments by ${name}` : 'Moments', body: [...ui.errors(), ...list(`user:${user}`, 'Nothing here that is shared with you.')] }; }
+  const t = ui.state('mtab', teen() ? 'friends' : 'everyone'), day = themeOf(dayOf(live.now())), tabs: [string, string][] = [['everyone', 'Everyone'], ['friends', 'Friends'], ['theme', 'Today’s theme'], ['mine', 'Mine']];
+  return { title: 'Moments', sub: `Today: ${day.name}`, body: [btn('Share a moment', () => ui.open('compose'), { kind: 'primary', icon: 'photo' }), { k: 'choice', value: t.get, options: teen() ? tabs.slice(1) : tabs, on: (v) => t.set(v) }, ...ui.errors(), ...(t.get === 'theme' ? [card({ title: day.name, sub: day.text, icon: 'photo', actions: [btn('Join in', () => { draft(true); ui.open('compose'); })] })] : []), ...list(t.get, NONE[t.get])] };
+};
+let reading = false; ui.onDraw(() => { const on = ui.stack.some((q) => ['moments', 'moment'].includes(q.id)); if (reading && !on) forgetFeeds(); reading = on; });
+
+// ------------------------------------------------------------------ one moment
+const talk = new Map<string, Any[] | 'loading'>(), hush = async (id: string) => { try { talk.set(id, (await net.get(`/moments/${id}/comments`)).comments); } catch { talk.set(id, []); } changed('moments-feed'); };
+const lost = new Set<string>();
+screens.moment = (id) => {
+  const m = moment(id); if (!m) { if (lost.has(id)) return { title: 'Moment', body: [p('This moment is no longer here.')] }; if (!asking.has(id)) { asking.add(id); void fetchMoment(id).catch(() => { lost.add(id); ui.redraw(); }).finally(() => asking.delete(id)); } return { title: 'Moment', body: [{ k: 'loading', text: 'Opening…' }] }; }
+  if (!talk.has(id)) { talk.set(id, 'loading'); void hush(id); } const t = talk.get(id)!, s = ui.state(`mc:${id}`, ''), again = async () => { await hush(id); await fetchMoment(id); }, send = async () => { const text = ui.state(`mc:${id}`, '').get.trim(); // as typed now, not when the screen was drawn
+     if (!text) throw new ApiError(0, 'EMPTY', 'Write something first.'); await net.post(`/moments/${id}/comments`, { text }); s.set(''); play('message', false); await again(); };
+  return { title: m.mine ? 'Your moment' : m.by.name, sub: m.place ? `Left at ${m.place}` : undefined, body: [
+    ...(m.held ? [p('Several people reported this moment, so it is hidden until our team has looked at it.', 'warn')] : []), post(m, true), ...ui.errors(),
+    h('Comments'), ...(t === 'loading' ? [{ k: 'loading', text: 'Loading…' } as W] : t.length ? t.map((c) => card({ title: c.name, sub: c.text, meta: ago(c.at), ...(c.byId === store.me?.id ? {} : { on: () => ui.open('player', c.byId) }), actions: c.canDelete ? [ui.act('Delete comment', () => net.del(`/moments/comments/${c.id}`).then(again), { kind: 'quiet', id: `dc-${c.id}` })] : undefined })) : [p('No comments yet.', 'soft')]),
+    ...(teen() && m.audience === 'everyone' ? [] : [{ k: 'input', id: 'mcomment', label: 'Add a comment', value: s.get, max: COMMENT_MAX, on: (v: string) => s.set(v, false), enter: () => void ui.run('Send comment', send) } as W, ui.act('Send comment', send, { icon: 'chat' })]),
+    ...(m.mine ? [...(m.held ? [] : [h('Who can see this'), { k: 'choice', value: m.audience, options: options(), on: (v: string) => void ui.run('audience', () => setAudience(m, v as MomentAudience)) } as W]), btn('Delete this moment', () => ui.confirm({ title: 'Delete this moment?', lines: [['Posted', ago(m.at)]], note: 'The picture, its reactions and its comments are deleted. People who saw it may have kept a copy.', label: 'Delete', danger: true, run: async () => { await remove(id); ui.stack = ui.stack.filter((q) => q.id !== 'moment'); ui.toast('good', 'Moment deleted'); } }), { kind: 'danger' })]
+      : [row(btn(`More from ${m.by.name}`, () => ui.open('moments', m.by.id)), btn('Player profile', () => ui.open('player', m.by.id), { icon: 'user' })), btn('Report this moment', () => ui.open('mreport', id), { kind: 'quiet' })]),
+  ] };
+};
+const asking = new Set<string>(); ui.onLeave.set('moment', () => { talk.clear(); lost.clear(); });
+const options = (): [string, string][] => (['everyone', 'friends', 'me'] as const).filter((a) => !(teen() && a === 'everyone')).map((a) => [a, WHO[a]]);
+screens.mreport = (id) => { const c = ui.state('mrep', ''), d = ui.state('mrepd', ''); return { title: 'Report a moment', body: [p('Only moderators see this. The author is never told who reported them.'), { k: 'choice', label: 'What is wrong with it?', value: c.get, options: [['sexual', 'Sexual content'], ['personal_info', 'Shows someone who did not agree'], ['harassment', 'Harassment'], ['hate', 'Hate'], ['threat', 'Threats or violence'], ['scam', 'Scam'], ['other', 'Something else']], on: (v) => c.set(v) }, { k: 'input', id: 'mrepd', label: 'Anything to add? (optional)', value: d.get, max: 1000, on: (v) => d.set(v, false) }, ...ui.errors(), ui.act('Send report', async () => { const r = await net.post(`/moments/${id}/report`, { category: c.get, description: ui.state('mrepd', '').get }); c.set('', false); d.set('', false); ui.back(); ui.toast('good', 'Report sent', r.message); }, { kind: 'primary', off: c.get ? false : 'Choose what is wrong' })] }; };
+
+// ------------------------------------------------------------------ sharing
+let now: Draft | null = null, form = { look: 'none', audience: 'friends' as MomentAudience, caption: '', theme: false, /** null until the player decides */ pin: null as boolean | null };
+function draft(theme = false): void { if (now?.url) URL.revokeObjectURL(now.url); now = null; form = { look: 'none', audience: 'friends', caption: '', theme, pin: null }; }
+const got = (d: Draft) => { if (now?.url) URL.revokeObjectURL(now.url); now = d; form.look = 'none'; ui.error = ''; ui.redraw(); };
+/** The file chooser. Phones also offer their camera here. */
+function choose(): void { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*,video/mp4,video/webm,video/quicktime'; f.dataset.id = 'moment-file'; f.hidden = true; document.body.append(f); f.oncancel = () => f.remove(); f.onchange = () => { const q = f.files?.[0]; f.remove(); if (q) void ui.run('file', async () => { got(await readFile(q)); }); }; f.click(); }
+const snap = (kind: 'selfie' | 'view') => () => void ui.run('photo', async () => { const pic = game.photo(kind); play('click'); got({ kind: 'photo', pic }); });
+screens.compose = () => {
+  const day = themeOf(dayOf(live.now())), set = (o: Partial<typeof form>, d = true) => { Object.assign(form, o); if (d) ui.redraw(); }, out = outdoors(), pin = out && (form.pin ?? game.zone.startsWith('city')); void load('me');
+  if (!now) return { title: 'Share a moment', sub: form.theme ? `Today: ${day.name}` : undefined, body: [...ui.errors(), ui.busy ? { k: 'loading', text: 'Opening your file…' } : p(form.theme ? day.text : 'What would you like to share?'), card({ title: 'Selfie in the city', sub: 'You, where you are standing now', icon: 'user', on: snap('selfie') }), card({ title: 'Photo of the view', sub: 'What you see in front of you', icon: 'photo', on: snap('view') }), ...(game.inVr ? [p('To share something from your device, take off the headset and open Moments on the page.', 'soft')] : [card({ title: 'Photo or video from this device', sub: 'Videos up to 60 seconds and 30 MB', icon: 'bag', on: choose })]), p('Share only pictures you took, of people who agreed to it. Location and camera details are removed.', 'soft')] };
+  const d = now, c = d.kind === 'photo' ? looked(d.pic, form.look) : d.pic;
+  return { title: 'Share a moment', body: [{ k: 'post', photo: c, video: d.url, w: c.width, h: c.height, alt: 'Your moment' }, ...(d.kind === 'photo' ? [{ k: 'choice', label: 'Look', value: form.look, options: Object.entries(LOOKS).map(([k, v]) => [k, v[0]]), on: (v: string) => set({ look: v }) } as W] : []),
+    { k: 'input', id: 'mcaption', label: 'Say something about it (optional)', value: form.caption, max: CAPTION_MAX, on: (v) => set({ caption: v }, false) }, { k: 'choice', label: 'Who can see it?', value: form.audience, options: options(), on: (v) => set({ audience: v as MomentAudience }) },
+    { k: 'toggle', label: 'Leave it here', note: out ? 'It floats at this spot for 7 days, for the same people to walk up to' : 'Works outdoors, in the city and the Real World', value: pin, on: (v) => { if (v && !out) { ui.toast('info', 'Step outside first', 'Moments can be left outdoors only.'); ui.redraw(); } else set({ pin: v }); } }, { k: 'toggle', label: `For today’s theme: ${day.name}`, value: form.theme, on: (v) => set({ theme: v }) }, ...ui.errors(),
+    ui.act('Share', async () => { await share(d, { ...form, pin }); const who = form.audience; draft(); ui.stack = ui.stack.filter((q) => q.id !== 'compose'); if (ui.top?.id !== 'moments') ui.stack.push({ id: 'moments', arg: '' }); ui.state('mtab', '').set('mine'); ui.toast('good', 'Shared', who === 'me' ? 'Only you can see it.' : `${WHO[who]} can see it now.`); }, { kind: 'primary', icon: 'photo' }), btn('Use something else', () => { const th = form.theme; draft(th); ui.redraw(); })] };
+};
+ui.onLeave.set('compose', () => { if (!ui.busy) draft(); }); draft();

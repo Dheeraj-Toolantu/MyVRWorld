@@ -9,6 +9,7 @@
 | Town search | [GeoNames](https://www.geonames.org) through the `all-the-cities` package | CC BY 4.0 |
 | Face tracker code and model (`client/public/assets/face`) | [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) by Google | Apache License 2.0 |
 | Drawn face for tests, `tests/fixtures/drawn-face.jpg` | Made in code for this project. Not a real person | Same as the project |
+| Test pattern videos, `tests/fixtures/clip.*` | Made with FFmpeg for this project | Same as the project |
 | Bricolage Grotesque and Figtree fonts | Fontsource packages | SIL Open Font License 1.1 |
 
 All shops, cars and brands are invented.

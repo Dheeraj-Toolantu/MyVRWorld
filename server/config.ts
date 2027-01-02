@@ -37,5 +37,7 @@ export const config = {
   /** TileJSON address of OpenMapTiles vector tiles for the Real World mode, or "off". */
   worldTiles: env.WORLD_TILES || 'https://tiles.openfreemap.org/planet',
   worldCacheMb: Number(env.WORLD_CACHE_MB ?? 500),
+  /** Space one player's shared photos and videos may take. */
+  mediaMbPerPlayer: Number(env.MEDIA_MB_PER_PLAYER ?? 300),
   termsVersion: '2027-01',
 };

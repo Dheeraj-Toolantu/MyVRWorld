@@ -370,6 +370,9 @@ export const CITY_SOLIDS: Solid[] = [
   ...PLATFORMS.map((p) => box(p.x, p.z, p.w, p.d, p.top)),
   box(0, 0, 5, 5, 1.1),
 ];
+/** The big screen on the plaza that shows the best-loved moments. `yaw` turns its face from +z. */
+export const BIG_SCREEN = { x: 24, z: -17, yaw: -1.06, w: 8, h: 4.5, y: 2.5 };
+CITY_SOLIDS.push(...[-3.4, 3.4].map((k) => box(BIG_SCREEN.x + Math.cos(BIG_SCREEN.yaw) * k, BIG_SCREEN.z - Math.sin(BIG_SCREEN.yaw) * k, 0.5, 0.5, 7.2)));
 export function interiorSolids(i: Interior): Solid[] { return i.solids.map((s) => box(s.x, s.z, s.w, s.d, 1.1)); }
 /** True when a point is at least `margin` inside a solid and below its top: used by the server to reject wall clipping. */
 export function insideSolid(x: number, y: number, z: number, margin = 0.6, solids: Solid[] = CITY_SOLIDS): boolean {

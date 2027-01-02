@@ -5,9 +5,9 @@ Last run on 2 January 2027, on a 4-core Linux machine without a graphics card.
 | Check | Result |
 |---|---|
 | Type check and production build | Pass |
-| Rules and API tests, embedded database | 76 of 76 |
-| The same tests on PostgreSQL 16 and Redis | 76 of 76 |
-| Browser playtests in Chromium | 152 of 152 checks in 14 stories |
+| Rules and API tests, embedded database | 89 of 89 |
+| The same tests on PostgreSQL 16 and Redis | 89 of 89 |
+| Browser playtests in Chromium | 180 of 180 checks in 17 stories |
 | `npm audit`, production packages | 0 vulnerabilities |
 
 ## Required scenarios
@@ -24,6 +24,7 @@ Last run on 2 January 2027, on a 4-core Linux machine without a graphics card.
 | TC-13 | Server restart | `tests/property` and the recovery drill below |
 | TC-14 | Graphics settings persist | `e2e` newcomer |
 | Added | Own face: camera refused, photo, nothing sent, sharing, teens, blocks, staff removal, deletion | `tests/face`, `e2e` face, with a drawn face as the camera picture |
+| Added | Moments: who sees what, teens, blocks, signed addresses, location removal, video, pins, reports, staff review, export, deletion | `tests/moments`, `e2e` moments, moments-film, vr-moments, staff and realworld, with painted pictures and a test pattern |
 | Added | Real World: arrival, walls, deliveries, cars, privacy, map service down | `tests/realworld`, `e2e` realworld and vr-world, on saved map tiles |
 
 ## Load

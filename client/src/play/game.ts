@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HOOP, BUILDING, BUILDINGS, CITY_SOLIDS, COURSES, BENCHES, HOME_SHELLS, INTERIORS, JOBS, NPCS, PARKING, PROPERTY_SEEDS, SAFE_SPAWN, box, doorOf, plotBuilding, type HomeShell, type Solid } from '../../../shared/world.ts';
+import { BIG_SCREEN, HOOP, BUILDING, BUILDINGS, CITY_SOLIDS, COURSES, BENCHES, HOME_SHELLS, INTERIORS, JOBS, NPCS, PARKING, PROPERTY_SEEDS, SAFE_SPAWN, box, doorOf, plotBuilding, type HomeShell, type Solid } from '../../../shared/world.ts';
 import { idealThrow, simulateThrow, type V3 } from '../../../shared/hoop.ts';
 import type { Emote, VehicleMeta } from '../../../shared/catalogue.ts';
 import { eventNow } from '../../../shared/progression.ts';
@@ -18,6 +18,10 @@ import { buildHome, buildInterior, npcAvatar, type Act, type Hot, type Room } fr
 import { makeMaterials, pending } from '../gfx/kit.ts';
 import type { Stage } from '../gfx/stage.ts';
 import { myFace } from '../core/faces.ts';
+import { pinsHere, topMoments } from '../core/moments.ts';
+import { BigScreen, Pins } from '../gfx/moments.ts';
+import { snapshot } from '../gfx/snapshot.ts';
+import { dayOf, themeOf } from '../../../shared/moments.ts';
 import { hud, mountHud, say } from '../ui/hud.ts';
 import { route } from '../ui/map.ts';
 import { plotGhost } from '../ui/screens.ts';
@@ -38,12 +42,13 @@ export class Game {
   me = new Avatar(); pos = new THREE.Vector3(SAFE_SPAWN.x, 0, SAFE_SPAWN.z); yaw = SAFE_SPAWN.yaw; camYaw = SAFE_SPAWN.yaw; camPitch = -0.14; private vy = 0; private grounded = true; private speed = 0; private sitting: { yaw: number; until: number } | null = null; private first = settings.firstPerson;
   private seat: { id: string; drive: boolean } | null = null; private car: Drive = { x: 0, z: 0, yaw: 0, v: 0, steer: 0, braking: false, bump: 0 }; private exitAt = new THREE.Vector3();
   private keys = new Set<string>(); private pad = { x: 0, y: 0, lx: 0, ly: 0, gas: 0, brake: 0, was: [] as boolean[] }; private dragging = false; private moved = 0; private mouse = new THREE.Vector2(); private lastLook = 0;
+  private pins = new Pins(); private bigScreen = new BigScreen(); private pinsAt = 0; private topAt = 0;
   private hot: Hot | null = null; private charge: number | null = null; private balls: { m: THREE.Mesh; path: V3[]; t: number; scored: boolean; rang: boolean }[] = []; private held = false; private ballInHand: THREE.Mesh; private ballGeo = new THREE.SphereGeometry(0.12, 24, 16); private ballMat = new THREE.MeshStandardMaterial({ color: '#d9762f', roughness: 0.75 });
   private trail: THREE.InstancedMesh; private gate: THREE.Mesh; private gate2: THREE.Mesh; private mark: THREE.Mesh; private ghost: THREE.Mesh; private spot: THREE.Mesh; private hudView?: { update(): void }; private sent = 0; private started = false; private frames = { n: 0, t: 0, fps: 0, sent: 0 }; private stepT = 0; private breakAt = 0; private trailAt = 0; private wasCourse = -1; private bootCam = true; vr: Vr; private parcel: THREE.Mesh;
 
   constructor(private stage: Stage) {
     const sc = stage.scene, glow = (g: THREE.BufferGeometry, c: string, o = 0.5) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, side: THREE.DoubleSide, depthWrite: false })); m.visible = false; sc.add(m); return m; };
-    sc.add(this.outdoors, this.others.group, this.me.group, editor.group); this.me.group.visible = false;
+    this.outdoors.add(this.bigScreen.group); sc.add(this.pins.group, this.outdoors, this.others.group, this.me.group, editor.group); this.me.group.visible = false;
     const chevron = new THREE.Shape([new THREE.Vector2(0, 0.55), new THREE.Vector2(0.42, 0), new THREE.Vector2(0.42, -0.32), new THREE.Vector2(0, 0.22), new THREE.Vector2(-0.42, -0.32), new THREE.Vector2(-0.42, 0)]);
     this.trail = new THREE.InstancedMesh(new THREE.ShapeGeometry(chevron).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f2b632', transparent: true, opacity: 0.85, depthWrite: false }), 60); this.trail.frustumCulled = false; this.trail.count = 0; sc.add(this.trail);
     const ring = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0); this.gate = glow(ring, '#f2b632', 0.4); this.gate2 = glow(ring, '#f7f4ec', 0.16); this.mark = glow(ring, '#8a5fc0', 0.4); this.ghost = glow(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), '#4cc3c9', 0.45); this.spot = glow(new THREE.RingGeometry(0.16, 0.21, 28), '#f2b632', 0.95); (this.spot.material as THREE.Material).depthTest = false; this.spot.renderOrder = 8;
@@ -54,7 +59,7 @@ export class Game {
       release: (p, v) => { if (!this.held) return false; this.held = false; if (v.length() > 1.5) void this.throwBall(p, v.clampLength(0, 13.5)); return true; }, seated: () => !!this.seat, editing: () => editor.active,
     });
     this.vr.onEnd = () => { this.camYaw = this.yaw; api.inVr = false; this.first = settings.firstPerson; };
-    Object.assign(api, { cityPose: () => this.cityPose(), others: () => [...this.others.people.values()].filter((p) => p.avatar.group.visible).map((p) => ({ id: p.info.id, x: p.avatar.group.position.x, z: p.avatar.group.position.z, friend: !!store.social?.friends.some((f: { id: string }) => f.id === p.info.id) })), act: (a: Act) => this.act(a), setWaypoint: (w: Waypoint | null) => this.setWaypoint(w), enter: (z: string) => live.send({ t: 'enter', zone: z }), startEditor: async (id: string) => { if (this.zone !== `home:${id}`) return; await editor.start(); this.camPitch = -0.95; }, respawn: () => live.send({ t: 'respawn' }), travel: (lat: number, lon: number, view?: boolean) => { live.send({ t: 'world', lat, lon, view }); }, enterVr: () => this.enterVr(), exitVr: () => this.vr.exit(), signOut: (m?: string) => this.signOut(m), start: () => this.start(), fps: () => this.frames.fps });
+    Object.assign(api, { cityPose: () => this.cityPose(), others: () => [...this.others.people.values()].filter((p) => p.avatar.group.visible).map((p) => ({ id: p.info.id, x: p.avatar.group.position.x, z: p.avatar.group.position.z, friend: !!store.social?.friends.some((f: { id: string }) => f.id === p.info.id) })), act: (a: Act) => this.act(a), setWaypoint: (w: Waypoint | null) => this.setWaypoint(w), enter: (z: string) => live.send({ t: 'enter', zone: z }), startEditor: async (id: string) => { if (this.zone !== `home:${id}`) return; await editor.start(); this.camPitch = -0.95; }, respawn: () => live.send({ t: 'respawn' }), travel: (lat: number, lon: number, view?: boolean) => { live.send({ t: 'world', lat, lon, view }); }, enterVr: () => this.enterVr(), exitVr: () => this.vr.exit(), signOut: (m?: string) => this.signOut(m), start: () => this.start(), fps: () => this.frames.fps, photo: (k: 'selfie' | 'view') => this.photo(k) });
     void navigator.xr?.isSessionSupported('immersive-vr').then((ok) => { api.vrSupported = ok; ui.redraw(); }, () => {});
     this.listen(); this.input(); editor.onChange = () => this.homeSpots();
   }
@@ -66,7 +71,7 @@ export class Game {
     this.traffic = new Traffic(full ? 14 : 7); this.walkers = new Walkers(full ? 12 : 5); this.outdoors.add(this.traffic.group, this.walkers.group);
     for (const n of NPCS.filter((q) => q.zone === 'city')) { const a = npcAvatar(n.id), t = nameTag(n.name, n.role); t.position.y = a.headHeight + 0.38; a.group.add(t); a.group.position.set(n.x, 0, n.z); a.group.rotation.y = n.yaw; this.outdoors.add(a.group); this.locals.push({ a, zone: 'city' }); }
     progress('Opening the shops'); await Promise.race([Promise.all(pending), new Promise((r) => setTimeout(r, 25000))]); this.cityHots();
-    onStore((k) => { if (k === 'properties') { this.syncPlots(); this.cityHots(); } if (k === 'me' && store.me) this.dressMe(); });
+    onStore((k) => { if (k === 'properties') { this.syncPlots(); this.cityHots(); } if (k === 'me' && store.me) this.dressMe(); if (k === 'moments') { const soon = performance.now() + 300 + Math.random() * 1500; this.pinsAt = Math.min(this.pinsAt, soon); this.topAt = Math.min(this.topAt, soon + 1000); } });
     onSettings((s) => { this.stage.setQuality(s.quality); this.stage.camera.fov = s.fov; this.stage.camera.updateProjectionMatrix(); document.documentElement.style.setProperty('--ui', String(s.uiScale)); document.body.classList.toggle('contrast', s.contrast); document.body.classList.toggle('calm', s.reduceMotion); });
   }
   async start(): Promise<void> {
@@ -93,7 +98,21 @@ export class Game {
   private carReady = false;
 
   // ------------------------------------------------------------------ places
-  private leaveRoom(): void { this.room?.dispose(); this.room = null; this.real?.dispose(); this.real = null; api.geo = null; api.pin = null; this.arriving = false; this.others.road = -0.12; editor.clear(); }
+  /** Looks for moments left around here every minute, and sooner when the server says there is something new. */
+  private async moments(now: number): Promise<void> {
+    const out = this.space.city ? this.zone.startsWith('city') : !!this.space.geo; if (!out) return; const zone = this.zone;
+    if (now > this.pinsAt) { this.pinsAt = now + 60000; try { const l = await pinsHere(); if (this.zone === zone) this.pins.set(l, this.pos, (x, z) => (this.space.city ? groundY(x, z) : 0)); } catch { /* next time */ } }
+    if (this.space.city && now > this.topAt) { this.topAt = now + 300000; this.bigScreen.theme = themeOf(dayOf(live.now())); try { await this.bigScreen.set(await topMoments()); } catch { /* next time */ } }
+  }
+  private photo(kind: 'selfie' | 'view'): HTMLCanvasElement {
+    const cam = new THREE.PerspectiveCamera(kind === 'selfie' ? 58 : 62, 4 / 3, 0.08, this.stage.camera.far), g = this.me.group, was = { on: g.visible, p: g.position.clone(), y: g.rotation.y }, hide = [this.trail, this.gate, this.gate2, this.mark, this.ghost, this.spot, this.vr.rig].filter((m) => m.visible), vr = this.vr.active;
+    if (kind === 'selfie') { // from arm's length, a little to the side and above the eyes, and never from inside a wall
+      const f = fwd(this.yaw), side = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)), free = !this.seat && !this.sitting; if (free) { g.position.copy(this.pos); g.rotation.y = this.yaw; } g.visible = true; if (vr || this.first) this.me.update(0.016, { speed: 0, sit: !free }); const head = g.position.clone().add(new THREE.Vector3(0, this.me.headHeight * (free ? 1 : 0.76), 0)), way = f.clone().multiplyScalar(0.98).addScaledVector(side, 0.34).add(new THREE.Vector3(0, 0.12, 0)), far = way.length(), d = this.seat ? far : clearance(this.space, head, way.normalize(), far);
+      cam.position.copy(head).addScaledVector(way, Math.max(0.55, d)); cam.lookAt(head.clone().addScaledVector(side, 0.16).add(new THREE.Vector3(0, -0.14, 0)));
+    } else { const c = vr ? this.stage.renderer.xr.getCamera() : this.stage.camera; c.matrixWorld.decompose(cam.position, cam.quaternion, new THREE.Vector3()); }
+    hide.forEach((m) => { m.visible = false; }); try { return snapshot(this.stage.renderer, this.stage.scene, cam); } finally { hide.forEach((m) => { m.visible = true; }); g.visible = was.on; g.position.copy(was.p); g.rotation.y = was.y; }
+  }
+  private leaveRoom(): void { this.pins.clear(); this.pinsAt = 0; this.room?.dispose(); this.room = null; this.real?.dispose(); this.real = null; api.geo = null; api.pin = null; this.arriving = false; this.others.road = -0.12; editor.clear(); }
   private async go(zone: string, pose: Pose): Promise<void> {
     const city = zone.startsWith('city') || zone.startsWith('race:'); this.others.clear(); this.leaveRoom(); this.zone = api.zone = zone; this.seat = null; this.sitting = null; this.held = false; this.charge = null; this.hot = null; this.outdoors.visible = city; this.stage.setOutdoors(city || isWorldZone(zone)); if (isWorldZone(zone)) return this.arrive(zone, pose);
     const open = zone.startsWith('city'); if (this.traffic) this.traffic.group.visible = this.walkers.group.visible = open;
@@ -126,7 +145,7 @@ export class Game {
     for (const s of PROPERTY_SEEDS.filter((p) => p.type === 'land_plot')) { const p = props.find((q) => q.id === s.id), b = p?.building?.blueprint ? plotBuilding(s, p.building.blueprint, p.building.rot) : null; if (b) { const d = doorOf(b, 0.4); add(d.x, d.z, 3, p.mine || p.business?.open ? `Enter ${p.name}` : `View ${p.name}`, p.mine || p.business?.open ? { t: 'enter', zone: `home:${s.id}` } : { t: 'screen', id: 'property', arg: s.id }); } else { const z = s.face === 'n' ? -1 : 1; add(s.x, s.z + z * 6.5, 4.5, p?.mine ? `Build on ${s.name}` : `View ${s.name}`, { t: 'screen', id: p?.mine ? 'build' : 'property', arg: s.id }); } }
     for (const n of NPCS.filter((q) => q.zone === 'city')) add(n.x, n.z, 3, `Talk to ${n.name}`, { t: 'greet', npc: n.id }); for (const j of JOBS.filter((q) => q.zone === 'city')) add(j.x, j.z, 2.6, `Work here: ${j.name}`, { t: 'job', id: j.id });
     add(167, 20, 4, 'Driving school and races', { t: 'screen', id: 'course' }); const k = COURSES.find((c) => c.kind === 'foot')!; add(k.start.x, k.start.z, 2.8, `Start ${k.name}`, { t: 'course', id: k.id }); add(HOOP.x, HOOP.throwZ - 1, 4, 'Hold to shoot a hoop', { t: 'hoop' }); for (const p of PARKING) add(p.x, p.z, 4.5, `${p.name}: your cars`, { t: 'screen', id: 'garage' });
-    for (const b of BENCHES) add(b.x, b.z, 1.6, 'Sit down', { t: 'sit', x: b.x, z: b.z, yaw: b.yaw + Math.PI, y: 0 }, 0.9); add(0, 21.5, 2.4, 'See what is on', { t: 'screen', id: 'events' }); this.citySpots = h;
+    for (const b of BENCHES) add(b.x, b.z, 1.6, 'Sit down', { t: 'sit', x: b.x, z: b.z, yaw: b.yaw + Math.PI, y: 0 }, 0.9); add(BIG_SCREEN.x + Math.sin(BIG_SCREEN.yaw) * 2, BIG_SCREEN.z + Math.cos(BIG_SCREEN.yaw) * 2, 3.5, 'Moments on the big screen', { t: 'screen', id: 'moments' }); add(0, 21.5, 2.4, 'See what is on', { t: 'screen', id: 'events' }); this.citySpots = h;
   }
   /** Furniture becomes solid and sittable once it is placed. */
   private homeSpots(): void {
@@ -188,7 +207,7 @@ export class Game {
   // ------------------------------------------------------------------ frame
   update(dt: number, t: number): void {
     const f = this.frames; f.n++; f.t += dt; if (f.t >= 1) { f.fps = f.n / f.t; f.n = f.t = 0; } const now = live.now(), cam = this.stage.camera; musicTick(moodIsParty() || (this.zone.startsWith('city') && !!eventNow(now) && Math.hypot(this.pos.x, this.pos.z - 17) < 30));
-    if (this.bootCam) { const a = settings.reduceMotion ? 0.6 : t * 0.03 + 0.6; this.outdoors.visible = true; cam.position.set(Math.sin(a) * 34, 15, Math.cos(a) * 34 + 2); cam.lookAt(0, 6, 0); this.stage.follow(new THREE.Vector3()); this.traffic?.update(dt, now, []); this.walkers?.update(dt, new THREE.Vector3(0, 0, 0)); this.city?.update(now, t, cam.position); this.locals.forEach((l) => l.a.update(dt, { speed: 0 })); return; }
+    if (this.bootCam) { if (this.city) { this.bigScreen.theme = themeOf(dayOf(now)); this.bigScreen.update(t); } const a = settings.reduceMotion ? 0.6 : t * 0.03 + 0.6; this.outdoors.visible = true; cam.position.set(Math.sin(a) * 34, 15, Math.cos(a) * 34 + 2); cam.lookAt(0, 6, 0); this.stage.follow(new THREE.Vector3()); this.traffic?.update(dt, now, []); this.walkers?.update(dt, new THREE.Vector3(0, 0, 0)); this.city?.update(now, t, cam.position); this.locals.forEach((l) => l.a.update(dt, { speed: 0 })); return; }
     if (!this.zone) return; const before = this.pos.clone(); this.gamepad(dt);
     this.space.cars = this.space.geo || this.zone.startsWith('city') || this.zone.startsWith('race') ? [...[...this.others.rides.values()].filter((r) => r.id !== this.seat?.id).map((r) => ({ x: r.x, z: r.z, yaw: r.yaw, L: r.car.spec.L, W: r.car.spec.W })), ...(this.zone.startsWith('city') ? this.traffic.cars.map((c) => ({ x: c.x, z: c.z, yaw: c.yaw, L: 4.4, W: 1.8 })) : [])] : [];
     if (this.arriving) { this.camera(dt); this.hudView?.update(); this.me.group.visible = false; return; }
@@ -197,7 +216,7 @@ export class Game {
     const v = Math.hypot(this.pos.x - before.x, this.pos.z - before.z) / Math.max(dt, 0.001); this.speed += (Math.min(v, 8) - this.speed) * Math.min(1, dt * 12); if (this.speed > 1 && this.grounded && !this.seat && !this.vr.active && (this.stepT -= dt * this.speed) < 0) { this.stepT = 1.5; play('step', false); }
     this.findHot(); const carry = store.job?.job === 'courier' && !this.seat; this.parcel.visible = carry; const showMe = !this.vr.active && !(this.first && !this.seat) && !(this.first && this.seat); this.me.group.visible = showMe;
     if (showMe) { this.me.update(dt, { speed: this.seat || this.speed < 0.15 ? 0 : this.speed, air: !this.grounded, sit: !!this.sitting || !!this.seat, carry }); if (!this.seat) { this.me.group.position.copy(this.pos); this.me.group.rotation.y = this.yaw; } }
-    this.room?.update(dt, t); this.real?.update(this.pos, this.stage.camera.far, t); this.camera(dt); this.stage.follow(this.pos);
+    this.room?.update(dt, t); this.real?.update(this.pos, this.stage.camera.far, t); this.camera(dt); this.stage.follow(this.pos); void this.moments(performance.now()); if (this.pins.count) this.pins.update(t, this.pos, this.stage.camera.getWorldPosition(new THREE.Vector3()), settings.reduceMotion); if (this.space.city) this.bigScreen.update(t);
     if (this.space.city) { this.city.update(now, t, this.pos); this.city.banner.visible = !!eventNow(now); if (this.zone.startsWith('city')) { const o = [{ x: this.pos.x, z: this.pos.z }, ...[...this.others.people.values()].map((p) => p.avatar.group.position), ...[...this.others.rides.values()]]; this.traffic.update(dt, now, o); this.walkers.update(dt, this.pos); } this.locals.forEach((l) => { l.a.group.visible = l.a.group.position.distanceTo(this.pos) < 70; if (l.a.group.visible) l.a.update(dt, { speed: 0 }); }); }
     this.markers(t); this.flyBalls(dt); if (this.charge !== null) { this.charge = Math.min(1, this.charge + dt * 0.75); hud.power = this.charge; }
     this.vr.active && this.vr.update(dt, this.hot ? { text: this.hot.act.t === 'hoop' ? 'Hold the trigger, swing and let go' : this.hot.label, at: new THREE.Vector3(this.hot.x, this.hot.y, this.hot.z) } : null);
@@ -228,7 +247,7 @@ export class Game {
     if (!this.vr.active && performance.now() - this.lastLook > 1400 && Math.abs(r.speed) > 1) this.camYaw = wrap(this.camYaw + wrap(r.yaw - this.camYaw) * Math.min(1, dt * 2.5)); void this.exitAt;
   }
   private findHot(): void {
-    let best: Hot | null = null, score = Infinity; if (!this.seat && !editor.active) { const look = fwd(this.vr.active ? this.vr.yaw : this.camYaw), job = store.job, l = this.space.city ? (this.zone.startsWith('city') ? [...this.citySpots, ...this.carHots()] : []) : this.space.geo ? [...this.carHots(), ...this.onward()] : this.hots;
+    let best: Hot | null = null, score = Infinity; if (!this.seat && !editor.active) { const look = fwd(this.vr.active ? this.vr.yaw : this.camYaw), job = store.job, l = this.space.city ? (this.zone.startsWith('city') ? [...this.citySpots, ...this.carHots(), ...this.pins.hots] : []) : this.space.geo ? [...this.carHots(), ...this.onward(), ...this.pins.hots] : this.hots;
       const all = job?.job === 'courier' && job.target ? [...l, { x: job.target.x, y: 1.2, z: job.target.z, r: 4, label: 'Deliver the parcel', act: { t: 'deliver' } } as Hot] : l;
       for (const h of all) { if (h.job ? job?.job !== h.job : job && h.act.t === 'job') continue; const dx = h.x - this.pos.x, dz = h.z - this.pos.z, d = Math.hypot(dx, dz); if (d > h.r || Math.abs(this.pos.y - Math.max(0, h.y - 1.3)) > 1.6) continue; const facing = d < 0.3 ? 1 : (dx * look.x + dz * look.z) / d, s = d * (1.7 - facing) - (h.job ? 1.5 : 0) - (h.act.t === 'deliver' ? 3 : h.act.t === 'car' ? 2 : 0); if (s < score) { score = s; best = h; } } }
     this.hot = best; const s = this.spot; s.visible = !!best && !ui.isOpen && !this.sitting; if (best && s.visible) { s.position.set(best.x, best.y, best.z); const eye = this.stage.camera.getWorldPosition(new THREE.Vector3()); s.lookAt(eye); const d = eye.distanceTo(s.position); s.scale.setScalar(Math.min(1, d / 5)); if (Math.hypot(best.x - this.pos.x, best.z - this.pos.z) < 0.9 || d < 1.6) s.visible = false; }

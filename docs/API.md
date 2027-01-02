@@ -211,3 +211,22 @@ Connect to `/ws` and send `{"t":"auth","token":"<accessToken>"}` first. Message 
 | `GET` | `/world/tiles/:z/:x/:y` |
 
 Travel uses the realtime message `{ t: 'world', lat, lon, view }`.
+
+## moments
+
+Photos and short videos. Lists and single moments contain only what the caller may see. Picture addresses in them work for that caller only, for two to three hours, and are checked again on every request.
+
+| Method | Path |
+|---|---|
+| `GET` | `/moments?tab=everyone\|friends\|mine\|theme&user=&before=` |
+| `GET` | `/moments/top`, `/moments/near` |
+| `POST` | `/moments` with a base64 JPEG. For a video this is its still picture |
+| `PUT` | `/moments/:id/video` with the MP4 or WebM itself. The moment appears once this is done |
+| `GET`, `PUT`, `DELETE` | `/moments/:id`. `PUT` changes who can see it |
+| `GET` | `/moments/:id/media/photo`, `/moments/:id/media/video` |
+| `PUT` | `/moments/:id/reaction` |
+| `GET`, `POST` | `/moments/:id/comments` |
+| `DELETE` | `/moments/comments/:id` |
+| `POST` | `/moments/:id/report` |
+| `GET` | `/admin/moments` |
+| `POST` | `/admin/moments/:id` with `keep` or `remove` |

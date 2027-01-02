@@ -33,6 +33,10 @@ Each place is a square of 1.8 km around an origin that is part of the zone name,
 
 `ui/selfie.ts` runs the face tracker on a photo and turns it into a face pack: a 256-pixel picture of the face and 468 points. `gfx/face.ts` builds a mesh from it that closes onto the back of the avatar's skull. `core/faces.ts` keeps the pack on the device. If the player shares it, other clients see only a version number in the player's details and fetch the pack separately. `scripts/face-topology.mjs` writes the list of triangles.
 
+## Moments
+
+`server/moments.ts` holds the feed, pins, reactions, reports and staff review. `server/media.ts` checks files and removes personal details from them. Files are in `DATA_DIR/media`, named after the moment. `core/moments.ts` and `ui/moments.ts` are the client's feed and composer. `gfx/moments.ts` draws the floating frames and the plaza screen, and `gfx/snapshot.ts` takes pictures inside the game, in VR as well. When somebody leaves or deletes a moment, players in that area are told to look again, without saying who or what. A clean-up runs every minute for uploads that never finished and for removed moments whose 30 days are over.
+
 ## Principles
 
 - The client sends intent. The server checks distance, speed, level, price and ownership, then applies the change.

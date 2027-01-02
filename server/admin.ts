@@ -3,19 +3,22 @@ import { z } from 'zod';
 import type { Ctx } from './app.ts';
 import { bus } from './bus.ts';
 import { AppError, bad, missing } from './errors.ts';
+import { momentReview } from './moments.ts';
 import { audit, post } from './progress.ts';
 
 /** Moderator and administrator tools. Every action leaves an audit entry. */
-export function adminRoutes(api: FastifyInstance, { db, hub }: Ctx): void {
+export function adminRoutes(api: FastifyInstance, ctx: Ctx): void {
+  const { db, hub } = ctx;
   const need = (role: 'moderator' | 'admin') => async (req: FastifyRequest) => {
     if (req.user.role !== 'admin' && !(role === 'moderator' && req.user.role === 'moderator')) { await audit(db, req.user.id, 'admin.denied', req.routeOptions.url ?? null); throw new AppError(403, 'FORBIDDEN', 'You do not have permission to do that.'); }
   };
   const mod = { preHandler: need('moderator') }, adm = { preHandler: need('admin') };
+  momentReview(api, ctx, mod);
   const uid = (r: FastifyRequest) => z.uuid().parse((r.params as { id: string }).id);
 
   api.get('/admin/reports', mod, async (req) => {
     const s = z.object({ status: z.enum(['open', 'actioned', 'dismissed']).default('open') }).parse(req.query).status;
-    return { reports: await db.rows('SELECT r.id,r.category,r.description,r.context,r.status,r.created_at AS at,t.id AS "targetId",t.display_name AS target,x.display_name AS reporter,(SELECT count(*) FROM moderation_reports q WHERE q.target_id=r.target_id) AS "targetReports",(SELECT count(*) FROM moderation_actions m WHERE m.target_id=r.target_id) AS "targetActions" FROM moderation_reports r JOIN users t ON t.id=r.target_id JOIN users x ON x.id=r.reporter_id WHERE r.status=$1 ORDER BY r.created_at LIMIT 100', [s]) };
+    return { reports: await db.rows('SELECT r.id,r.category,r.description,r.context,r.status,r.created_at AS at,t.id AS "targetId",t.display_name AS target,x.display_name AS reporter,(SELECT count(*) FROM moderation_reports q WHERE q.target_id=r.target_id) AS "targetReports",(SELECT count(*) FROM moderation_actions m WHERE m.target_id=r.target_id) AS "targetActions" FROM moderation_reports r JOIN users t ON t.id=r.target_id JOIN users x ON x.id=r.reporter_id WHERE r.status=$1 AND (r.moment_id IS NULL OR r.status<>\'open\') ORDER BY r.created_at LIMIT 100', [s]) };
   });
   api.post('/admin/reports/:id/dismiss', mod, async (req) => {
     if (!(await db.exec('UPDATE moderation_reports SET status=\'dismissed\',handled_by=$2 WHERE id=$1 AND status=\'open\'', [uid(req), req.user.id]))) throw missing('That report');
@@ -53,9 +56,10 @@ export function adminRoutes(api: FastifyInstance, { db, hub }: Ctx): void {
   api.post('/admin/appeals/:id', mod, async (req) => {
     const b = z.strictObject({ outcome: z.enum(['upheld', 'overturned']) }).parse(req.body);
     await db.tx(async (t) => {
-      const m = await t.one('UPDATE moderation_actions SET appeal_status=$2 WHERE id=$1 AND appeal_status=\'open\' RETURNING target_id,action', [uid(req), b.outcome]);
+      const m = await t.one('UPDATE moderation_actions SET appeal_status=$2 WHERE id=$1 AND appeal_status=\'open\' RETURNING target_id,action,moment_id', [uid(req), b.outcome]);
       if (!m) throw missing('That appeal');
-      if (b.outcome === 'overturned') await t.exec('UPDATE users SET status=\'active\',suspended_until=NULL,chat_restricted_until=NULL WHERE id=$1 AND status<>\'deleted\'', [m.target_id]);
+      if (b.outcome === 'overturned' && m.action === 'remove_moment') await t.exec('UPDATE moments SET state=\'live\',reviewed=true WHERE id=$1 AND state=\'removed\'', [m.moment_id]);
+      else if (b.outcome === 'overturned') await t.exec('UPDATE users SET status=\'active\',suspended_until=NULL,chat_restricted_until=NULL WHERE id=$1 AND status<>\'deleted\'', [m.target_id]);
       await audit(t, req.user.id, 'moderation.appeal', uid(req), b);
     });
     return { ok: true };

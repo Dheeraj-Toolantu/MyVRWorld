@@ -24,11 +24,11 @@ export function load(k: Key, force = false): Promise<void> {
 /** For screens: loads if needed and says whether the data is ready. */
 export function need(...ks: Key[]): boolean { let ok = true; for (const k of ks) if ((store as Any)[k] === undefined) { ok = false; if (!store.errors[k]) void load(k); } return ok; }
 export const errorOf = (...ks: Key[]) => ks.map((k) => store.errors[k]).find(Boolean);
-const MAP: Record<Refresh, Key[]> = { wallet: ['me', 'ledger'], missions: ['missions', 'me'], inventory: ['inventory'], social: ['social'], properties: ['properties'], vehicles: ['vehicles', 'fleet'], job: [], cab: [], business: ['business'], me: ['me'] };
+const MAP: Record<Refresh, Key[]> = { wallet: ['me', 'ledger'], missions: ['missions', 'me'], inventory: ['inventory'], social: ['social'], properties: ['properties'], vehicles: ['vehicles', 'fleet'], job: [], cab: [], business: ['business'], me: ['me'], moments: [] };
 const pending = new Set<Key>(); let timer = 0;
 /** Coalesces refresh hints from the server so a burst becomes one request per resource. */
 export function refresh(...ks: Key[]): void { ks.forEach((k) => (store as Any)[k] !== undefined && pending.add(k)); clearTimeout(timer); timer = window.setTimeout(() => { const l = [...pending]; pending.clear(); l.forEach((k) => void load(k, true)); }, 120); }
-live.on('refresh', (m) => refresh(...m.what.flatMap((w) => MAP[w])));
+live.on('refresh', (m) => { refresh(...m.what.flatMap((w) => MAP[w])); if (m.what.includes('moments')) changed('moments'); });
 live.on('job', (m) => { store.job = m.job && { ...m.job }; changed('job'); }); live.on('cab', (m) => { store.cab = m.cab && { ...m.cab }; changed('cab'); }); live.on('course', (m) => { store.course = m.course && { ...m.course }; changed('course'); }); live.on('party', (m) => { store.party = m.members; changed('party'); });
 live.on('chat', (m) => { store.chat.push(m); if (store.chat.length > 200) store.chat.shift(); if (m.ch === 'dm' && m.from !== store.me?.id) store.unread++; changed('chat'); });
 live.on('up', () => { store.job = null; store.cab = null; store.course = null; store.party = []; refresh(...(Object.keys(SOURCE) as Key[]).filter((k) => !['catalogue', 'classes'].includes(k))); changed('live'); }); live.on('down', () => changed('live'));

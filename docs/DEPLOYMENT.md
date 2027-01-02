@@ -11,7 +11,7 @@ The container setup was written but not run where this was made, because no Dock
 docker compose up -d --build
 ```
 
-3. Put a reverse proxy with a real TLS certificate in front, pass WebSocket upgrades for `/ws`, and set `TRUST_PROXY=1`. VR needs HTTPS.
+3. Put a reverse proxy with a real TLS certificate in front, pass WebSocket upgrades for `/ws`, and set `TRUST_PROXY=1`. VR needs HTTPS. Let it pass request bodies of up to 30 MB, for shared videos.
 4. Close port 8080 to the outside, so that nobody can bypass the proxy.
 5. Use encrypted disks for the database and its backups.
 
@@ -30,6 +30,10 @@ The server needs outgoing HTTPS to `tiles.openfreemap.org`. Behind a proxy, also
 
 OpenFreeMap is free and promises no uptime. Host the tiles yourself before a large launch.
 
+## Shared photos and videos
+
+They are files in `DATA_DIR/media`, which Docker keeps in the `files` volume. `MEDIA_MB_PER_PLAYER` (default `300`) limits what one player can store. Watch the free disk space.
+
 ## Watch it
 
 - `/healthz` answers 200 when the database and Redis work.
@@ -42,7 +46,11 @@ OpenFreeMap is free and promises no uptime. Host the tiles yourself before a lar
 docker compose exec -T db pg_dump -U virtualverse -Fc virtualverse > virtualverse-$(date +%F-%H%M).dump
 ```
 
-Run it at least daily, keep 14 days, and store copies on another machine. Redis holds only short-lived data. For the built-in database, stop the server and copy the `.data` folder.
+```bash
+docker compose cp app:/data/media ./media-backup
+```
+
+Run both at least daily, keep 14 days, and store copies on another machine. Redis holds only short-lived data. For the built-in database, stop the server and copy the `.data` folder.
 
 ## Restore
 
@@ -58,6 +66,16 @@ docker compose exec -T db pg_restore -U virtualverse -d virtualverse --clean --i
 
 ```bash
 docker compose start app
+```
+
+If the files were lost too, put them back and give them to the app's user:
+
+```bash
+docker compose cp ./media-backup/. app:/data/media
+```
+
+```bash
+docker compose exec -u root app chown -R node:node /data/media
 ```
 
 Then check the Economy page: every wallet should match its ledger.

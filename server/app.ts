@@ -23,6 +23,7 @@ import { AppError, bad, missing } from './errors.ts';
 import { Hub } from './hub.ts';
 import * as prog from './progress.ts';
 import { socialRoutes } from './social.ts';
+import { eraseMoments, exportMoments, momentRoutes, sweepMoments, wipeFiles } from './moments.ts';
 import { validName } from './text.ts';
 
 export interface Ctx { db: Db; cache: Cache; hub: Hub }
@@ -56,18 +57,18 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
   app.addHook('onRequest', async (req, reply) => {
     reply.headers({
       'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'permissions-policy': 'xr-spatial-tracking=(self), camera=(self), microphone=(), geolocation=(self)',
-      'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
+      'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: blob: data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
     });
     if (!req.url.startsWith('/api/')) return;
     reply.header('cache-control', 'no-store');
-    const open = (req.routeOptions.config as { open?: boolean } | undefined)?.open;
+    const { open, media } = (req.routeOptions.config ?? {}) as { open?: boolean; /** pictures and videos: many small requests */ media?: boolean };
     if (!open) {
       const h = req.headers.authorization;
       if (!h?.startsWith('Bearer ')) throw new AppError(401, 'UNAUTHENTICATED', 'Please sign in.');
       req.user = await auth.loadIdentity(db, await auth.verifyAccess(h.slice(7)));
     }
     const write = req.method !== 'GET';
-    const [limit, who] = open ? [write ? 20 : 120, `ip:${req.ip}`] : [write ? 90 : 240, req.user.id];
+    const [limit, who] = media ? [900, `media:${req.ip}`] : open ? [write ? 20 : 120, `ip:${req.ip}`] : [write ? 90 : 240, req.user.id];
     if ((await cache.hit(`rl:${write ? 'w' : 'r'}:${who}`, 60)) > limit * config.rateScale) throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
   });
   app.addHook('onResponse', async (req, reply) => {
@@ -203,7 +204,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
     api.post('/me/appeal', async (req) => appeal(db, req.user.id, z.object({ message: z.string().trim().min(10).max(1000) }).parse(req.body).message));
     api.get('/me/export', async (req) => {
       const q = (sql: string) => db.rows(sql, [req.user.id]);
-      return { exportedAt: new Date().toISOString(), account: (await q('SELECT account_id,display_name,age_band,privacy_settings,settings,created_at FROM users WHERE id=$1'))[0], profile: (await q('SELECT * FROM player_profiles WHERE user_id=$1'))[0], face: (await q('SELECT pack,audience,updated_at FROM player_faces WHERE user_id=$1'))[0] ?? null, inventory: await q('SELECT catalogue_item_id,acquired_at FROM inventory_items WHERE user_id=$1'), ledger: await q('SELECT amount_delta,reason,reference_id,created_at FROM ledger_entries WHERE user_id=$1 ORDER BY id'), properties: await q('SELECT property_id,acquired_at FROM property_ownerships WHERE owner_id=$1'), messagesSent: await q('SELECT to_id,body,created_at FROM direct_messages WHERE from_id=$1'), blocked: await q('SELECT target_id,kind FROM blocks WHERE user_id=$1') };
+      return { exportedAt: new Date().toISOString(), account: (await q('SELECT account_id,display_name,age_band,privacy_settings,settings,created_at FROM users WHERE id=$1'))[0], profile: (await q('SELECT * FROM player_profiles WHERE user_id=$1'))[0], face: (await q('SELECT pack,audience,updated_at FROM player_faces WHERE user_id=$1'))[0] ?? null, inventory: await q('SELECT catalogue_item_id,acquired_at FROM inventory_items WHERE user_id=$1'), ledger: await q('SELECT amount_delta,reason,reference_id,created_at FROM ledger_entries WHERE user_id=$1 ORDER BY id'), properties: await q('SELECT property_id,acquired_at FROM property_ownerships WHERE owner_id=$1'), messagesSent: await q('SELECT to_id,body,created_at FROM direct_messages WHERE from_id=$1'), blocked: await q('SELECT target_id,kind FROM blocks WHERE user_id=$1'), ...(await exportMoments(db, req.user.id)) };
     });
     api.delete('/me', async (req) => {
       const b = z.object({ confirm: z.literal('DELETE') }).parse(req.body);
@@ -319,6 +320,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
     api.get('/events', async () => { const t = Date.now(), n = eventNow(t), u = nextEvent(t); return { now: n && { ...n.event, endsAt: n.endsAt }, next: { ...u.event, startsAt: u.startsAt }, landmarks: LANDMARKS.length }; });
 
     socialRoutes(api, ctx);
+    momentRoutes(api, ctx);
     adminRoutes(api, ctx);
   }, { prefix: '/api/v1' });
 
@@ -336,7 +338,7 @@ export async function buildApp(db: Db, cache: Cache, opts: { https?: { key: stri
     return reply.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : p.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache').type(MIME[path.extname(p)] ?? 'application/octet-stream').send(fs.createReadStream(f));
   });
 
-  const sweep = setInterval(() => { void db.tx(shop.expireRentals).catch((e) => app.log.error({ err: e }, 'rental sweep failed')); void db.exec('DELETE FROM idempotency_keys WHERE created_at < now() - interval \'3 days\'').catch(() => {}); void db.exec('DELETE FROM client_events WHERE created_at < now() - interval \'30 days\'').catch(() => {}); }, 60000);
+  const sweep = setInterval(() => { void db.tx(shop.expireRentals).catch((e) => app.log.error({ err: e }, 'rental sweep failed')); void db.exec('DELETE FROM idempotency_keys WHERE created_at < now() - interval \'3 days\'').catch(() => {}); void db.exec('DELETE FROM client_events WHERE created_at < now() - interval \'30 days\'').catch(() => {}); void sweepMoments(db).catch((e) => app.log.error({ err: e }, 'moments sweep failed')); }, 60000);
   app.addHook('preClose', async () => { clearInterval(sweep); await hub.close(); wss.close(); });
   return { app, ctx };
 }
@@ -348,7 +350,8 @@ async function appeal(db: Db, userId: string, message: string) {
 }
 /** Erases personal data. The ledger and audit rows stay, keyed to an anonymous id, so the economy still adds up. */
 async function eraseAccount(db: Db, id: string): Promise<void> {
-  await db.tx(async (t) => {
+  const files = await db.tx(async (t) => {
+    const gone = await eraseMoments(t, id);
     await t.exec('DELETE FROM businesses WHERE owner_id=$1', [id]);
     const held = await t.rows('UPDATE property_ownerships SET status=\'ended\', ended_at=now() WHERE owner_id=$1 AND status=\'active\' RETURNING property_id', [id]);
     const leased = await t.rows('UPDATE rentals SET status=\'cancelled\' WHERE renter_id=$1 AND status=\'active\' RETURNING asset_type,asset_id', [id]);
@@ -360,5 +363,7 @@ async function eraseAccount(db: Db, id: string): Promise<void> {
     for (const [table, where] of [['direct_messages', 'from_id=$1 OR to_id=$1'], ['friendships', 'requester_id=$1 OR recipient_id=$1'], ['friend_favourites', 'user_id=$1 OR friend_id=$1'], ['blocks', 'user_id=$1 OR target_id=$1'], ['invitations', 'from_id=$1 OR to_id=$1'], ['sessions', 'user_id=$1'], ['inventory_items', 'user_id=$1'], ['mission_progress', 'user_id=$1'], ['player_stats', 'user_id=$1'], ['discoveries', 'user_id=$1'], ['achievements', 'user_id=$1'], ['idempotency_keys', 'user_id=$1']]) await t.exec(`DELETE FROM ${table} WHERE ${where}`, [id]);
     await t.exec('UPDATE users SET status=\'deleted\', account_id=\'deleted-\'||id, display_name=\'Former resident \'||left(id::text,8), password_hash=\'\', recovery_hash=\'\', settings=\'{}\', privacy_settings=\'{}\' WHERE id=$1', [id]);
     await prog.audit(t, id, 'account.deleted', null);
+    return gone;
   });
+  await wipeFiles(files);
 }
