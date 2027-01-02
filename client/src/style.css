@@ -110,3 +110,14 @@ body.panel-open .hud-toasts { left: calc((100vw - min(28.5rem, 100vw - 32px)) / 
 @media (max-width: 1100px) { body.panel-open .hud-toasts { top: 9rem; } }
 .selfie { border: 0; border-radius: 1.4rem; padding: 1.4rem; width: min(34rem, calc(100vw - 2rem)); background: var(--paper); color: var(--ink); } .selfie::backdrop { background: #0c151bcc; } .selfie h2 { margin: 0 0 .4rem; } .selfie p { margin: 0 0 .8rem; }
 .selfie .lens { position: relative; border-radius: 1rem; overflow: hidden; background: #14212b; aspect-ratio: 4 / 3; margin-bottom: .8rem; } .selfie .lens[hidden] { display: none; } .selfie video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; } .selfie .lens i { position: absolute; left: 50%; top: 50%; width: 38%; aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border: 3px dashed #fff; border-radius: 50%; } .selfie .lens.good i { border: 4px solid #6fd3b4; } .selfie .tip { min-height: 1.5em; font-weight: 620; } .selfie .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* ------------------------------------------------ moments */
+.post { background: #fff; border-radius: .5rem; padding: .7rem .7rem .8rem; box-shadow: 0 1px 2px rgba(20, 33, 43, .18), 0 6px 16px rgba(20, 33, 43, .1); display: flex; flex-direction: column; gap: .6rem; }
+.post .shot { display: block; width: 100%; padding: 0; border: 0; background: #1b242a; border-radius: .2rem; overflow: hidden; }
+.post .shot img, .post .shot video, .post .shot canvas { display: block; width: 100%; max-height: 62vh; object-fit: contain; }
+.post .gone { color: #cfd8da; padding: 2rem 1rem; text-align: center; }
+.post .cap { margin: 0; font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
+.post .from { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.post .from strong { display: block; overflow-wrap: anywhere; }
+.post .from small { color: var(--soft); font-size: .88rem; }
+.post .btn { min-height: 2.5rem; padding: .35rem .75rem; }

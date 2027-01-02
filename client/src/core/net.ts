@@ -41,6 +41,11 @@ class Net {
     const go = () => fetch(`/api/v1${path}`, { headers: { authorization: `Bearer ${this.access}` } }); if (!this.access) await this.renew();
     let r = await go(); if (r.status === 401 && (await this.renew())) r = await go(); if (!r.ok) throw new ApiError(r.status, 'ERROR', 'The map could not be loaded.'); return new Uint8Array(await r.arrayBuffer());
   }
+  /** Sends a file as it is. */
+  async upload(path: string, file: Blob, type: string): Promise<Any> {
+    const go = () => fetch(`/api/v1${path}`, { method: 'PUT', headers: { authorization: `Bearer ${this.access}`, 'content-type': type }, body: file }).catch(() => { throw new ApiError(0, 'OFFLINE', 'The upload was interrupted. Check your connection and try again.'); });
+    if (!this.access) await this.renew(); let r = await go(); if (r.status === 401 && (await this.renew())) r = await go(); const j = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(r.status, j.error?.code ?? 'ERROR', r.status === 413 ? 'That file is too large.' : j.error?.message ?? 'The upload did not work. Please try again.'); return j;
+  }
   get = (p: string) => this.call('GET', p);
   post = (p: string, b: unknown = {}) => this.call('POST', p, b);
   put = (p: string, b: unknown) => this.call('PUT', p, b);

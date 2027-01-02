@@ -4,12 +4,14 @@ services:
     build: .
     restart: unless-stopped
     ports: ["8080:8080"]
+    volumes: ["files:/data"] # shared photos and videos, and cached map tiles
     environment:
       DATABASE_URL: postgres://virtualverse:${POSTGRES_PASSWORD:?set it in .env}@db:5432/virtualverse
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?set it in .env}
       TRUST_PROXY: ${TRUST_PROXY:-0}
       WORLD_TILES: ${WORLD_TILES:-}
+      MEDIA_MB_PER_PLAYER: ${MEDIA_MB_PER_PLAYER:-300}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       db: { condition: service_healthy }
@@ -24,4 +26,4 @@ services:
     image: redis:7
     restart: unless-stopped
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 12 }
-volumes: { pg: {} }
+volumes: { pg: {}, files: {} }

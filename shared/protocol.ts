@@ -27,7 +27,7 @@ export type C2S =
   | { t: 'party.leave' }
   | { t: 'ping'; c: number };
 
-export type Refresh = 'wallet' | 'missions' | 'inventory' | 'social' | 'properties' | 'vehicles' | 'job' | 'cab' | 'business' | 'me';
+export type Refresh = 'wallet' | 'missions' | 'inventory' | 'social' | 'properties' | 'vehicles' | 'job' | 'cab' | 'business' | 'me' | 'moments';
 export interface CabView { id: string; status: 'arriving' | 'waiting' | 'riding'; cls: string; fare: number; destination: string; pickup: Vec2; drop: Vec2; path: Vec2[]; readyAt: number; vehicle: string; startedAt?: number; endsAt?: number }
 export interface JobView { job: string; name: string; step: number; total: number; earned: number; /** station jobs */ ticket?: { name: string; seq: string[]; done: number }; /** route jobs */ target?: { name: string; x: number; z: number; what: string }; vehicle?: string; endsAt: number }
 export interface CourseView { id: string; next: number; total: number; startedAt: number; endsAt: number }

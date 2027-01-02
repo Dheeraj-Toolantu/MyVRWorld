@@ -18,6 +18,7 @@ This is an engineering description, not legal advice. Have privacy, consumer, ch
 | Account ID, display name, age band, password hash | Sign-in and age-appropriate settings | Until the account is deleted |
 | Avatar, progress, purchases, homes | The game itself | Until deletion. Ledger rows stay under an anonymous ID |
 | Own face: a 256-pixel picture of the face only, and its shape. Stored only if the player chooses to keep it on all devices or to share it | The player's avatar | Until the player removes it, staff remove it, or the account is deleted |
+| Moments: photos and videos, captions, comments, reactions, and the spot in the game where one was left | Sharing with the people the player chose | Until the player deletes them or the account. Reported or removed ones are kept for staff for up to 30 days more, or longer until the report or appeal is settled |
 | Direct messages | Delivery and history | Until either person's account is deleted |
 | Public and party chat | Delivery | Not stored |
 | Reports, with up to ten recent direct messages from the reported player to the reporter, and moderation decisions | Safety and appeals | No automatic deletion yet |
@@ -27,6 +28,15 @@ This is an engineering description, not legal advice. Have privacy, consumer, ch
 No email address, real name, birthday or payment data is requested. Location is asked for only when a player presses Near me in the Real World screen. The browser rounds it to about two kilometres before anything is sent. The last place visited is saved with the session, like any position in the game. Map tiles are fetched by this server, so the map provider never sees a player's address or identity. People under 13 are turned away and nothing is stored. Teens get stricter privacy. Players can export or delete their data under Profile or Privacy. Backups keep deleted data until they expire.
 
 **Recovery:** the code shown at sign-up is the only way back in without the password. Staff cannot read it.
+
+## Moments
+
+- The browser draws every photo anew before sending it. The server then drops everything from the JPEG that is not needed to show it, so location, camera and date are gone even if another program sends the file. In videos it blanks the location, titles and dates without touching the picture. It refuses videos with a known position track. It cannot remove what the picture itself shows.
+- One database rule decides who sees a moment, for lists, single moments, pictures, pins and the plaza screen. Blocked players never see each other's. Teens share only with friends and see only friends' moments.
+- Files are stored under random names outside the website. Their addresses are signed for one person, run out, and who may see the moment is checked on every request.
+- Files are checked for type, size, length and structure, and are always served with a fixed type. The server does not decode them. No automatic check looks for forbidden pictures: that depends on reports and staff. Add a scanning service, and a process for illegal content, before opening to the public.
+- Three different reporters hide a moment until staff decide. Once staff keep it, reports alone no longer hide it. Players can post 20 a day, within a space limit, and none while chat is restricted.
+- The page asks for pictures of people who agreed to it, but cannot prove that. Anyone who can see a moment can copy it. The terms screen says so.
 
 ## Own face
 

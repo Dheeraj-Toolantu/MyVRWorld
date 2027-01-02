@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BENCHES, BOUNDS, BUILDINGS, CIRCUIT_W, DISTRICTS, HOOP, LANDMARKS, PARKING, PLATFORMS, PLOT_SIZE, PROPERTY_SEEDS, ROAD_W, ROAD_X, ROAD_Z, STREETS, WALK_W, circuitPoint, doorOf, faceDir, plotBuilding, signalState, type Building, type Facing } from '../../../shared/world.ts';
+import { BIG_SCREEN, BENCHES, BOUNDS, BUILDINGS, CIRCUIT_W, DISTRICTS, HOOP, LANDMARKS, PARKING, PLATFORMS, PLOT_SIZE, PROPERTY_SEEDS, ROAD_W, ROAD_X, ROAD_Z, STREETS, WALK_W, circuitPoint, doorOf, faceDir, plotBuilding, signalState, type Building, type Facing } from '../../../shared/world.ts';
 import { Batch, SignAtlas, at, boxGeo, disposeTree, rng, scatter, slab, tint, type Mats } from './kit.ts';
 
 const yawOf = (f: Facing) => ({ s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 })[f];
@@ -296,7 +296,7 @@ export class City {
     return { mesh, axis };
   }
   private greenery(r: () => number): void {
-    const spots: [number, number, number][] = [], ok = (x: number, z: number, q = 2.4) => !BUILDINGS.some((b) => { const d = doorOf(b); return (Math.abs(x - b.x) < b.w / 2 + q && Math.abs(z - b.z) < b.d / 2 + q) || Math.hypot(x - d.x, z - d.z) < 4.5; }) && !PROPERTY_SEEDS.some((p) => p.type === 'land_plot' && Math.abs(p.x - x) < 9 && Math.abs(p.z - z) < 9) && !PARKING.some((p) => p.spots.some((s) => Math.hypot(s.x - x, s.z - z) < 5)) && Math.hypot(x - HOOP.x, z - 71) > 9 && Math.hypot(x, z - 17) > 11 && Math.hypot((x + 13) / 1.35, (z - 73.4) / 0.72) > 10.5;
+    const spots: [number, number, number][] = [], ok = (x: number, z: number, q = 2.4) => !BUILDINGS.some((b) => { const d = doorOf(b); return (Math.abs(x - b.x) < b.w / 2 + q && Math.abs(z - b.z) < b.d / 2 + q) || Math.hypot(x - d.x, z - d.z) < 4.5; }) && !PROPERTY_SEEDS.some((p) => p.type === 'land_plot' && Math.abs(p.x - x) < 9 && Math.abs(p.z - z) < 9) && !PARKING.some((p) => p.spots.some((s) => Math.hypot(s.x - x, s.z - z) < 5)) && Math.hypot(x - HOOP.x, z - 71) > 9 && Math.hypot(x, z - 17) > 11 && Math.hypot(x - BIG_SCREEN.x, z - BIG_SCREEN.z) > 5 && Math.hypot((x + 13) / 1.35, (z - 73.4) / 0.72) > 10.5;
     const add = (x: number, z: number, s = 1) => { if (ok(x, z)) spots.push([x, z, s]); };
     for (const x of ROAD_X) for (let z = -84; z < 90; z += 11) for (const k of [-7.6, 7.6]) if (ROAD_Z.every((q) => Math.abs(z - q) > 11)) add(x + k, z, 0.9);
     for (const z of ROAD_Z) for (let x = -120; x < 125; x += 11) for (const k of [-7.6, 7.6]) if (ROAD_X.every((q) => Math.abs(x - q) > 11) && !(z === 95 && k > 0)) add(x, z + k, 0.9);

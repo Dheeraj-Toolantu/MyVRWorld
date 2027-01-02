@@ -11,6 +11,9 @@ No reproducible crash is known in the tested paths.
 | Real World needs the map service | Visited places are kept for 30 days, and still open when the service is down. New ones do not |
 | Own face is made from one photo | The sides of the head and the ears are generic, the hair is not copied, and light or shadow in the photo stays on the face. The face blinks but does not talk or change expression. Even light gives the best result |
 | Own face cannot be added inside a headset | Add it on a computer and keep it on all devices |
+| Moments are not checked by a machine | Staff see what players report. Add picture scanning before opening to the public |
+| Some phone videos are refused | iPhones record HEVC unless Settings, Camera, Formats is set to Most Compatible. Videos are not converted |
+| Files from the device cannot be shared inside a headset | Selfies and photos of the view can. For files, use the page |
 | No touch controls | Phones and tablets can open the page but not walk |
 | No email recovery | Losing both password and recovery code means losing the account |
 | The chat filter is a word list, mostly English | Some abuse gets through until it is reported |

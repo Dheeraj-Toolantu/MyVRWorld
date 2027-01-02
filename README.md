@@ -34,6 +34,20 @@ Open the phone (Tab), choose your avatar, then **Use my face**. Take a photo wit
 
 The photo is handled on your device and is never sent or kept. The face stays on your device too, until you choose to keep it on all your devices, or show it to friends or everyone. Teen accounts cannot show it to others. The camera needs `localhost` or a secure (https) address. In a headset, add your face on a computer first and choose "Only me, on all my devices".
 
+## Share moments
+
+![A photo on the plaza screen, and a photo left in the city next to the feed](docs/images/moments.jpg)
+
+Open the phone (Tab) and choose **Moments**, then **Share a moment**:
+
+- Take a selfie or a photo of the view inside the game, which also works in VR, or choose a photo or a video of up to 60 seconds from your device.
+- Pick a look, add a few words, and choose who can see it: everyone, friends or only you.
+- Leave it at the spot. It floats there in a frame for a week, in the city or anywhere in the Real World, for the same people to walk up to.
+
+Others can react and comment. The best-loved photos of the week appear on the big screen on Beacon Plaza, and every day has a new theme to join in with.
+
+Location and camera details are removed from everything you share. Teen accounts share with friends only. Any moment can be reported, and three reports hide it until staff have looked at it. Staff review moments on `/admin.html`.
+
 ## Play in a VR headset
 
 Headsets only allow VR on a secure address, so use the HTTPS start. Computer and headset must be on the same network.

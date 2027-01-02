@@ -13,6 +13,8 @@ export interface VrHooks { /** where a teleport arc may land, or null */ landing
 interface Hand { side: 'left' | 'right'; ray: THREE.Group; grip: THREE.Group; laser: THREE.Line; dot: THREE.Mesh; src?: XRInputSource; was: boolean[]; past: { t: number; p: THREE.Vector3 }[] }
 const RANGE = 9;
 
+/** Where the headset is taken to be until it reports for itself. */
+const START = new THREE.Vector3(0, 1.62, 0);
 /** Everything specific to a headset: the tracked rig, comfort options, teleporting, hands, and panels that live in the world. */
 export class Vr {
   rig = new THREE.Group(); active = false; panel = new PanelUi(); drive = { gas: 0, steer: 0, handbrake: false }; aimHand: THREE.Ray | null = null;
@@ -39,10 +41,13 @@ export class Vr {
 
   async enter(feet: THREE.Vector3, yaw: number): Promise<void> {
     const s = await navigator.xr!.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['bounded-floor', 'layers'] }); this.session = s; const r = this.stage.renderer; r.xr.setReferenceSpaceType('local-floor'); r.xr.setFramebufferScaleFactor(this.stage.quality === 'high' ? 1.1 : this.stage.quality === 'low' ? 0.85 : 1); await r.xr.setSession(s); r.xr.setFoveation(1);
-    this.active = true; this.rig.position.copy(feet); this.rig.rotation.set(0, yaw, 0); this.stage.scene.add(this.rig); this.rig.add(this.stage.camera); this.lift = 0; document.body.classList.add('vr'); this.fadeT = 0.4; this.placed = '';
+    this.active = true; this.rig.position.copy(feet); this.rig.rotation.set(0, yaw, 0); this.stage.scene.add(this.rig); this.rig.add(this.stage.camera); this.stage.camera.position.copy(START); this.stage.camera.rotation.set(0, 0, 0); this.waiting = true; this.seatRef = null; this.lift = 0; document.body.classList.add('vr'); this.fadeT = 0.4; this.placed = '';
     s.addEventListener('end', () => { this.active = false; this.session = undefined; this.stage.scene.add(this.stage.camera); this.stage.camera.rotation.set(0, 0, 0); this.rig.removeFromParent(); for (const h of this.hands) { h.laser.visible = h.dot.visible = false; } this.vignette.visible = this.fade.visible = this.arc.visible = this.ring.visible = false; document.body.classList.remove('vr'); this.stage.setQuality(this.stage.quality); this.stage.resize(); this.onEnd(); ui.redraw(); });
   }
   exit(): void { void this.session?.end(); }
+  private waiting = false;
+  /** The headset reports where it is only after the first picture. Then the player is put back on the spot they entered from, wherever they stand in their room. */
+  align(): void { if (!this.waiting || this.stage.camera.position.distanceTo(START) < 1e-4) return; this.waiting = false; this.seatRef = null; const r = this.rig.position; this.put(new THREE.Vector3(r.x, r.y - this.lift, r.z), this.rig.rotation.y, false); }
   private head(): { p: THREE.Vector3; yaw: number; q: THREE.Quaternion } { const c = this.stage.camera, p = new THREE.Vector3(), q = new THREE.Quaternion(); c.updateWorldMatrix(true, false); c.matrixWorld.decompose(p, q, new THREE.Vector3()); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return { p, q, yaw: Math.atan2(-f.x, -f.z) }; }
   get yaw(): number { return this.head().yaw; }
   /** Moves the whole play space so the player's head ends up over `p`, optionally facing `yaw`. */

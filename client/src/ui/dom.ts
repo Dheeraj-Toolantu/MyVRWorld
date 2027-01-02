@@ -1,12 +1,12 @@
 import { drawPreview, thumb } from '../gfx/thumbs.ts';
 import { ICONS } from './icons.ts';
 import { ui } from './ui.ts';
-import type { Btn, Card, W } from './widgets.ts';
+import type { Btn, Card, Post, W } from './widgets.ts';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string | null | false | undefined)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); if (cls) e.className = cls; for (const k of kids) if (k) e.append(k); return e; }
 export function icon(name: string, cls = 'ic'): SVGElement { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), q = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true'); q.setAttribute('d', ICONS[name] ?? ''); s.append(q); return s; }
 function button(b: Btn): HTMLElement {
-  const e = el('button', `btn ${b.kind ?? 'plain'}${b.busy ? ' busy' : ''}`, b.icon ? icon(b.icon) : null, el('span', '', b.busy ? 'Working…' : b.label)); e.type = 'button'; if (b.id) e.dataset.id = b.id; e.dataset.label = b.label;
+  const e = el('button', `btn ${b.kind ?? 'plain'}${b.busy ? ' busy' : ''}`, b.icon ? icon(b.icon) : null, el('span', '', b.busy ? 'Working…' : b.label)); e.type = 'button'; if (b.id) e.dataset.id = b.id; e.dataset.label = b.label; if (b.name) { e.setAttribute('aria-label', b.name); e.title = b.name; }
   if (b.off) { e.disabled = true; e.title = b.off; const w = el('span', 'offwrap', e, el('small', '', b.off)); return w; }
   if (!b.busy) e.onclick = b.on; return e;
 }
@@ -18,6 +18,17 @@ const inner = (c: Card): Node[] => {
 function cardEl(c: Card): HTMLElement {
   const main = c.on ? el('button', 'hit', ...inner(c)) : el('div', 'hit', ...inner(c)); if (c.on) { (main as HTMLButtonElement).type = 'button'; main.onclick = c.on; main.dataset.card = c.title; if (c.selected !== undefined) main.setAttribute('aria-pressed', String(c.selected)); }
   return el('div', `card${c.selected ? ' sel' : ''}${c.dim ? ' dim' : ''}`, main, c.actions?.length ? el('div', 'row', ...c.actions.map(button)) : null);
+}
+/** Videos outlive a redraw, so one that is playing keeps playing. */
+const films = new Map<string, HTMLVideoElement>();
+function film(w: Post): HTMLVideoElement {
+  let v = films.get(w.video!); const on = !!v && !v.paused && !v.ended; if (!v) { for (const [k, o] of films) if (films.size > 12 && !o.isConnected) { o.removeAttribute('src'); o.load(); films.delete(k); } v = el('video'); v.controls = true; v.playsInline = true; v.loop = true; v.preload = 'none'; v.disablePictureInPicture = true; if (typeof w.photo === 'string') v.poster = w.photo; v.src = w.video!; v.setAttribute('aria-label', w.alt); v.onplay = () => { for (const o of films.values()) if (o !== v) o.pause(); }; films.set(w.video!, v); }
+  if (on) requestAnimationFrame(() => { if (v!.isConnected) void v!.play().catch(() => {}); }); return v;
+}
+function postEl(w: Post): HTMLElement {
+  let pic: HTMLElement; if (w.video) pic = film(w); else if (typeof w.photo !== 'string') { pic = w.photo; pic.setAttribute('role', 'img'); pic.setAttribute('aria-label', w.alt); } else { const i = el('img'); i.src = w.photo; i.alt = w.alt; i.loading = 'lazy'; i.draggable = false; i.onerror = () => { i.replaceWith(el('div', 'gone', 'This picture is no longer available.')); }; pic = i; }
+  pic.style.aspectRatio = `${w.w} / ${w.h}`; const hold = el(w.on && !w.video ? 'button' : 'div', 'shot', pic); if (w.on && !w.video) { (hold as HTMLButtonElement).type = 'button'; hold.onclick = w.on; hold.setAttribute('aria-label', `Open ${w.alt}`); }
+  return el('article', 'post', hold, w.text ? el('p', 'cap', w.text) : null, w.by || w.sub || w.badge ? el('div', 'from', el('span', '', w.by ? el('strong', '', w.by) : null, w.sub ? el('small', '', w.sub) : null), w.badge ? el('span', 'badge', w.badge) : null) : null, w.actions?.length ? el('div', 'row', ...w.actions.map(button)) : null);
 }
 let spins: (() => void)[] = [], spinTimer = 0, seq = 0;
 export function draw(w: W): HTMLElement {
@@ -33,6 +44,7 @@ export function draw(w: W): HTMLElement {
     case 'swatches': return el('div', 'field', el('span', 'lab', `${w.label}: ${w.names?.[w.value] ?? w.value + 1}`), el('div', 'swatches', ...w.colors.map((c, i) => { const b = el('button', i === w.value ? 'on' : ''); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `${w.label} ${w.names?.[i] ?? i + 1}`); b.setAttribute('aria-pressed', String(i === w.value)); b.onclick = () => w.on(i); b.dataset.id = `s-${w.label}-${i}`; return b; })));
     case 'canvas': { const c = el('canvas', 'draw'); c.style.height = `${w.h}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', w.label); requestAnimationFrame(() => { const q = Math.min(2, devicePixelRatio), b = c.getBoundingClientRect(), W = c.clientWidth; void b; c.width = W * q; c.height = w.h * q; const g = c.getContext('2d')!; g.scale(q, q); w.draw(g, W, w.h); }); if (w.click) { c.classList.add('clicky'); c.onclick = (e) => w.click!(e.offsetX / c.clientWidth, e.offsetY / c.clientHeight); } return c; }
     case 'preview': { const c = el('canvas', 'preview'); c.style.height = `${w.h}px`; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Preview. Drag to turn.'); let d = false; c.onpointerdown = (e) => { d = true; c.setPointerCapture(e.pointerId); }; c.onpointerup = () => { d = false; }; c.onpointermove = (e) => { if (d) yaw += e.movementX * 0.012; }; spins.push(() => { if (!c.isConnected || !c.clientWidth) return; const q = Math.min(2, devicePixelRatio); if (c.width !== Math.round(c.clientWidth * q)) { c.width = Math.round(c.clientWidth * q); c.height = w.h * q; } drawPreview(w.spec, yaw, c); }); return c; }
+    case 'post': return postEl(w);
     case 'loading': return el('div', 'loading', el('i'), el('span', '', w.text)); case 'log': { const l = el('div', 'log', ...w.items.map((m) => { const t = el('div', m.mine ? 'msg mine' : 'msg'); if (m.who) { const b = el('button', 'who', m.who); b.type = 'button'; if (m.on) b.onclick = m.on; else b.disabled = true; t.append(b); } t.append(el('span', '', m.text)); return t; })); requestAnimationFrame(() => { l.scrollTop = l.scrollHeight; }); return l; }
   }
 }

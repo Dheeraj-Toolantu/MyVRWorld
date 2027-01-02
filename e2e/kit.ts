@@ -52,7 +52,11 @@ export const g = <T>(s: Story, f: string): Promise<T> => s.page.evaluate(`(()=>{
 /** Polls from outside the page: the game's content policy rightly refuses eval inside it. */
 export async function until(s: Story, f: string, ms = 15000): Promise<boolean> { for (const end = Date.now() + ms * PATIENCE; ;) { if (await g(s, `!!(${f})`).catch(() => false)) return true; if (Date.now() > end) return false; await s.page.waitForTimeout(80); } }
 /** Server-side shortcut for crossing the city; the walk itself is covered by the movement story. */
-export async function put(s: Story, p: Player, x: number, z: number, yaw = 0, y = 0): Promise<void> { const c = s.w.ctx.hub.clients.get(p.id)!; c.pose = [x, y, z, yaw]; c.near.clear(); c.budget = 20; s.w.ctx.hub.send(p.id, { t: 'fix', pose: [x, y, z, yaw], reason: 'test' }); await settle(s, 600); }
+/** Moves a player at once. A step the page had already sent can undo it, so this looks again and repeats it if needed. */
+export async function put(s: Story, p: Player, x: number, z: number, yaw = 0, y = 0): Promise<void> {
+  const c = s.w.ctx.hub.clients.get(p.id)!, zone = c.zone;
+  for (let i = 0; i < 5; i++) { c.pose = [x, y, z, yaw]; c.near.clear(); c.budget = 20; s.w.ctx.hub.send(p.id, { t: 'fix', pose: [x, y, z, yaw], reason: 'test' }); await settle(s, 600); if (c.zone !== zone || Math.hypot(c.pose[0] - x, c.pose[2] - z) < 2) return; }
+}
 /** Holds the walk key while steering straight for a point. */
 export async function walkTo(s: Story, x: number, z: number, near = 1, ms = 15000): Promise<boolean> {
   await s.page.evaluate(([X, Z]) => { const g = (window as Any).vv.game; (window as Any).steer = setInterval(() => { g.camYaw = Math.atan2(-(X - g.pos.x), -(Z - g.pos.z)); }, 50); }, [x, z]); await s.page.keyboard.down('ShiftLeft'); await s.page.keyboard.down('KeyW');
