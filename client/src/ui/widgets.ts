@@ -1,6 +1,7 @@
+import type { FacePack } from '../../../shared/face.ts';
 import type { Appearance, Slot } from '../../../shared/catalogue.ts';
 /** Screens are plain data. The page and the in-VR panel each draw the same description, so both always have the same features. */
-export type PreviewSpec = { appearance: Appearance; outfit: Partial<Record<Slot, string>> } | { car: string; custom: Record<string, string> };
+export type PreviewSpec = { appearance: Appearance; outfit: Partial<Record<Slot, string>>; face?: FacePack | null; close?: boolean } | { car: string; custom: Record<string, string> };
 export interface Card { title: string; sub?: string; meta?: string; thumb?: string; swatch?: string; icon?: string; badge?: string; tone?: Tone; on?: () => void; selected?: boolean; dim?: boolean; actions?: Btn[] }
 export type Tone = 'plain' | 'good' | 'warn' | 'soft';
 export interface Btn { k: 'btn'; label: string; on: () => void; kind?: 'primary' | 'plain' | 'danger' | 'quiet'; /** shown as the reason it cannot be used */ off?: string | false; icon?: string; busy?: boolean; id?: string }

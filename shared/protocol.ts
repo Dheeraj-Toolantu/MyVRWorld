@@ -3,7 +3,7 @@ import type { Vec2 } from './world.ts';
 
 /** World-space pose of a tracked VR head and hands, relative to the player's feet and yaw. */
 export interface VrPose { h: number[]; l: number[]; r: number[] }
-export interface PlayerInfo { id: string; name: string; level: number; appearance: Appearance; outfit: Partial<Record<Slot, string>>; presence: 'online' | 'busy'; emote?: string }
+export interface PlayerInfo { id: string; name: string; level: number; appearance: Appearance; outfit: Partial<Record<Slot, string>>; presence: 'online' | 'busy'; /** version of a face shared with others */ face?: string; emote?: string }
 export interface VehicleInfo { id: string; item: string; custom: Record<string, string>; label: string; kind: 'owned' | 'rental' | 'loan' | 'cab' }
 /** [x, y, z, yaw] */
 export type Pose = [number, number, number, number];

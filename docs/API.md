@@ -117,7 +117,9 @@ Base address `/api/v1`, JSON in and out. Input is validated in `server/`, and th
 | `GET` | `/me` |
 | `PATCH` | `/me/profile` |
 | `PUT` | `/me/avatar` |
+| `GET`, `PUT`, `DELETE` | `/me/face` |
 | `PUT` | `/me/privacy` |
+| `GET` | `/players/:id/face` |
 | `PUT` | `/me/settings` |
 | `POST` | `/me/seen` |
 | `POST` | `/me/skip-tutorial` |

@@ -1,3 +1,5 @@
+import type { FacePack } from '../../../shared/face.ts';
+import { faceFor } from '../core/faces.ts';
 import * as THREE from 'three';
 import type { PlayerInfo, PlayerState, Pose, VehicleInfo, VehicleState, VrPose } from '../../../shared/protocol.ts';
 import { Avatar, nameTag } from '../gfx/avatar.ts';
@@ -21,7 +23,7 @@ class Track {
     return [m(a.p[0], b.p[0]), m(a.p[1], b.p[1]), m(a.p[2], b.p[2]), a.p[3] + d * k];
   }
 }
-interface Person { info: PlayerInfo; avatar: Avatar; tag: THREE.Sprite; track: Track; a: number; veh?: string; vr?: VrPose; speed: number }
+interface Person { face?: FacePack; info: PlayerInfo; avatar: Avatar; tag: THREE.Sprite; track: Track; a: number; veh?: string; vr?: VrPose; speed: number }
 export interface Ride { id: string; info: VehicleInfo; car: Car; track: Track; speed: number; x: number; z: number; yaw: number; driver?: string }
 
 /** Everyone and everything the server says is nearby. */
@@ -44,7 +46,7 @@ export class Others {
       p.track.push(now, s.p); p.a = s.a; p.veh = s.veh; p.vr = s.vr;
     }
   }
-  private dress(p: Person, i: PlayerInfo): void { const friend = !!store.social?.friends.some((f: { id: string }) => f.id === i.id); p.avatar.dress(i.appearance, i.outfit); p.tag.userData.dispose(); p.tag.removeFromParent(); p.tag = nameTag(i.name, `Level ${i.level}${i.presence === 'busy' ? ', busy' : ''}${friend ? ', friend' : ''}`, friend ? '#ffc9e2' : '#ffffff'); p.tag.position.y = p.avatar.headHeight + 0.4; p.avatar.group.add(p.tag); p.info = i; this.lost.set(i.id, i); }
+  private dress(p: Person, i: PlayerInfo): void { const friend = !!store.social?.friends.some((f: { id: string }) => f.id === i.id); p.avatar.dress(i.appearance, i.outfit, false, i.face && p.info.face === i.face ? p.face : null); if (i.face) void faceFor(i.id, i.face).then((f) => { if (f && this.people.get(i.id) === p && p.info.face === i.face) { p.face = f; p.avatar.dress(p.info.appearance, p.info.outfit, false, f); } }); p.tag.userData.dispose(); p.tag.removeFromParent(); p.tag = nameTag(i.name, `Level ${i.level}${i.presence === 'busy' ? ', busy' : ''}${friend ? ', friend' : ''}`, friend ? '#ffc9e2' : '#ffffff'); p.tag.position.y = p.avatar.headHeight + 0.4; p.avatar.group.add(p.tag); p.info = i; this.lost.set(i.id, i); }
   update(dt: number, now: number, mine: string | null, me: THREE.Vector3): void {
     const t = now - DELAY;
     for (const r of this.rides.values()) {

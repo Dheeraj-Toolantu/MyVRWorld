@@ -12,20 +12,27 @@ export const SHOTS = path.resolve(process.env.E2E_SHOTS ?? '.data/e2e');
 const PATIENCE = Number(process.env.E2E_PATIENCE ?? 1);
 export interface Story { page: Page; ctx: BrowserContext; w: World; errors: string[]; step(name: string, ok: unknown, detail?: unknown): void; shot(name: string): Promise<void>; results: { name: string; ok: boolean; detail?: unknown }[] }
 
+const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
+/** A full Chromium with a camera, which the lighter test browser lacks. The camera shows a drawn face, so that no real person is in the tests. */
+async function withCamera(): Promise<Browser> {
+  const camera = path.join(SHOTS, 'camera.mjpeg'); fs.copyFileSync(path.resolve('tests/fixtures/drawn-face.jpg'), camera);
+  return chromium.launch({ channel: 'chromium', args: [...ARGS, '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`] });
+}
 export async function open(): Promise<{ w: World; browser: Browser }> {
   process.env.RATE_SCALE ??= '20'; fs.mkdirSync(SHOTS, { recursive: true });
-  await fakeMap(); const w = await world(), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  await fakeMap(); const w = await world(), browser = await chromium.launch({ args: ARGS });
   return { w, browser };
 }
-export async function story(name: string, w: World, browser: Browser, run: (s: Story) => Promise<void>, o: { quality?: string; vr?: boolean; size?: [number, number] } = {}): Promise<Story> {
+export async function story(name: string, w: World, browser: Browser, run: (s: Story) => Promise<void>, o: { quality?: string; vr?: boolean; camera?: boolean; size?: [number, number] } = {}): Promise<Story> {
+  const own = o.camera ? await withCamera() : null; browser = own ?? browser;
   const [width, height] = o.size ?? [960, 600], ctx = await browser.newContext({ viewport: { width, height } }), page = await ctx.newPage(), errors: string[] = [], results: Story['results'] = [];
-  page.setDefaultTimeout(20000 * PATIENCE); page.on('pageerror', (e) => errors.push(`${e.message} ${e.stack?.split('\n')[1] ?? ''}`)); page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) errors.push(m.text()); });
+  page.setDefaultTimeout(20000 * PATIENCE); page.on('pageerror', (e) => errors.push(`${e.message} ${e.stack?.split('\n')[1] ?? ''}`)); page.on('console', (m) => { if (m.type() === 'error' && !/status of 4\d\d|^INFO: /.test(m.text())) errors.push(m.text()); });
   await ctx.addInitScript(([q]) => { localStorage.setItem('vv.debug', '1'); (window as Any).__name = (f: unknown) => f; if (!localStorage.getItem('vv.settings')) localStorage.setItem('vv.settings', JSON.stringify({ quality: q })); }, [o.quality ?? 'low']);
   if (o.vr) { await ctx.addInitScript({ path: require.resolve('iwer/build/iwer.min.js') }); await ctx.addInitScript(() => { const I = (window as Any).IWER, d = new I.XRDevice(I.metaQuest3); d.installRuntime({ forceInstall: true }); (window as Any).xr = d; }); }
   const s: Story = { page, ctx, w, errors, results, step: (n, ok, detail) => { results.push({ name: n, ok: !!ok, detail }); console.log(`${ok ? '  ok ' : 'FAIL '} ${name}: ${n}${!ok && detail !== undefined ? `  ${JSON.stringify(detail)}` : ''}`); }, shot: async (n) => { await page.evaluate(() => { (window as Any).vv?.slow?.(false); }); await settle(s, 150); await page.evaluate(() => { (window as Any).vv?.hold?.(true); }); try { await page.screenshot({ path: path.join(SHOTS, `${name}-${n}.png`) }); } finally { await page.evaluate(() => { const v = (window as Any).vv; v?.hold?.(false); v?.slow?.(true); }); } } };
   const t = Date.now();
   try { await run(s); } catch (e) { s.step('ran to the end', false, (e as Error).message.split('\n').slice(0, 8).join(' | ')); await s.shot('failed').catch(() => {}); }
-  s.step('no page errors', !errors.length, errors.slice(0, 4)); console.log(`      ${name} took ${((Date.now() - t) / 1000).toFixed(0)} s`); await ctx.close(); return s;
+  s.step('no page errors', !errors.length, errors.slice(0, 4)); console.log(`      ${name} took ${((Date.now() - t) / 1000).toFixed(0)} s`); await ctx.close(); await own?.close(); return s;
 }
 /** Signs in a prepared account the way a returning player would: from the saved session. */
 export async function signedIn(s: Story, o: { level?: number; vc?: number; done?: boolean } = {}): Promise<Player> {
